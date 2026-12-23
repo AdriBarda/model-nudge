@@ -63,9 +63,10 @@ input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; marg
 .row + .row { margin-top: 2px; }
 .row:hover { background: var(--raised); }
 .row.now { background: var(--chosen); }
-.row > button { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
+.row > button { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
 .pic { display: block; width: 44px; height: 44px; border-radius: 6px; background: var(--tile); object-fit: cover; }
 .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row small { font-size: 12px; color: var(--muted); }
 .lock { display: block; flex: none; width: 16px; height: 16px; background: var(--good); mask: var(--lock) center / contain no-repeat; }
 .row > .lock { margin: 0 11px; }
 .row label { display: grid; place-items: center; width: 38px; height: 44px; cursor: pointer; }
@@ -90,7 +91,7 @@ main:has(canvas:focus-visible) { outline: 2px solid var(--focus); }
 #file { margin-top: -10px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 #facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; }
 #facts dt { color: var(--muted); }
-#facts dd { margin: 0; text-align: right; user-select: text; }
+#facts dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; user-select: text; }
 #locked { display: flex; align-items: center; gap: 8px; color: var(--good); }
 #write > label { font-weight: 600; margin-bottom: -4px; }
 textarea { display: block; min-height: 96px; resize: vertical; }

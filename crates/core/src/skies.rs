@@ -90,6 +90,7 @@ impl Project {
             return light.into();
         }
         let sky = self.skies().ok().and_then(|all| all.into_iter().find(|s| s.id == light));
-        sky.map_or("studio".into(), |s| s.title) // the window falls back to it as well
+        let look = || self.look().ok().flatten().and_then(|l| l.lights.into_iter().find(|n| n.id == light));
+        sky.map(|s| s.title).or_else(|| look().map(|n| n.title)).unwrap_or("studio".into()) // the window falls back to it as well
     }
 }

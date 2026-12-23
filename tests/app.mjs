@@ -1,42 +1,17 @@
 // Drives the real window on Windows, where WebView2 can be reached by a debugger.
 // Build first: npm run build. Then: npm run test:app [folder for pictures]
-import { spawn, execFile } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile, mkdir, copyFile, stat, readdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import puppeteer from 'puppeteer-core';
+import { execFile } from 'node:child_process';
+import { cp, readFile, rm, writeFile, mkdir, copyFile, stat, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { allow, cli, close, differ, finish, helpers, ok, open, out, root, sleep, temp, until } from './window.mjs';
 
-if (process.platform !== 'win32') { console.log('This test needs WebView2, which only exists on Windows.'); process.exit(0); }
-const root = resolve(import.meta.dirname, '..'), out = process.argv[2] && resolve(process.argv[2]);
-const app = join(root, 'target/release/asset-review-app.exe'), cli = join(root, 'target/release/asset-review.exe');
-const temp = await mkdtemp(join(tmpdir(), 'asset-review-test-')), work = join(temp, 'Shop models'), port = 9300 + Math.floor(Math.random() * 500);
+const work = join(temp, 'Shop models');
 await cp(join(root, 'examples'), work, { recursive: true, filter: f => !f.includes('.asset-review') });
-if (out) await mkdir(out, { recursive: true });
-
-let good = 0, bad = 0;
-const ok = (name, yes, seen = '') => { yes ? good++ : bad++; if (!yes) console.log(`FAIL ${name}`, seen); };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = async (test, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v || Date.now() > end) return v; await sleep(60); } };
 const run = (...args) => new Promise(done => { const p = execFile(cli, args, { encoding: 'utf8' }, (e, text, err) => done({ code: e ? e.code : 0, text, err })); run.last = p; });
 
-let program, browser, expected = null, blocked = null;   // `blocked` collects the complaints of a refused request
-async function open(...args) {
-  // Its own profile: the test neither sees nor touches the settings of the installed app.
-  program = spawn(app, args, { env: { ...process.env, ASSET_REVIEW_CONFIG: join(temp, 'config'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: 'inherit' });
-  browser = await until(() => puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }).catch(() => null), 30000);
-  const page = await until(async () => (await browser.pages()).find(p => /tauri/.test(p.url())));
-  page.on('pageerror', e => { if (!expected?.test(e.message)) ok('no error in the window', false, e.message); });
-  page.on('console', m => { if (m.type() !== 'error') return; if (blocked && /Content Security Policy/.test(m.text())) blocked.push(m.text()); else ok('nothing on the console', false, m.text()); });
-  return page;
-}
-async function close() { await browser?.disconnect(); const gone = new Promise(r => program.once('exit', r)); program.kill(); await gone; await sleep(400); }
-
-try {
+await finish(async () => {
   let page = await open(work);
-  const text = s => page.$eval(s, e => e.textContent), rows = () => page.$$eval('.row', all => all.map(r => r.dataset.id));
-  const facts = () => page.$$eval('#facts dd', all => all.map(d => d.textContent));
-  const look = async name => { if (out) await page.screenshot({ path: join(out, `${name}.png`) }); };
-  const shown = () => until(async () => (await facts()).length > 2);
+  let { text, rows, facts, shown, look, pixels } = helpers(page);
   const tick = id => page.click(`[data-id="${id}"] input`);
 
   // List and viewer
@@ -48,8 +23,6 @@ try {
   ok('every thumbnail appears', await until(async () => (await page.$$('.row img')).length === 3, 30000));
   ok('thumbnails are kept on disk', (await until(async () => { const f = await readdir(join(work, '.asset-review/thumbs')).catch(() => []); return f.length === 3 && f; }))?.length === 3);
   await look('1-window');
-  const pixels = () => page.$eval('#canvas', c => { const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d'); x.drawImage(c, 0, 0, 64, 64); return [...x.getImageData(0, 0, 64, 64).data]; });
-  const differ = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
   let before = await pixels();
   ok('draws something', new Set(before).size > 20, new Set(before).size);
   for (const channel of ['color', 'normal', 'rough', 'metal', 'ao', 'wire', 'final']) {
@@ -221,9 +194,9 @@ try {
     return () => page.removeScriptToEvaluateOnNewDocument(identifier);
   };
   let again = await refuse(3); ok('waits for the graphics to start', await until(async () => (await rows()).length === 3)); await again();
-  expected = /3D graphics could not start/;
-  again = await refuse(1e6); ok('says so when they never do', await until(async () => expected.test(await text('#wrong')))); await again(); await sleep(200);
-  expected = null; await page.reload(); await page.waitForSelector('.row');
+  allow.error = /3D graphics could not start/;
+  again = await refuse(1e6); ok('says so when they never do', await until(async () => allow.error.test(await text('#wrong')))); await again(); await sleep(200);
+  allow.error = null; await page.reload(); await page.waitForSelector('.row');
 
   // The window has no other powers
   const call = (cmd, args) => page.evaluate((c, a) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', e => String(e)), cmd, args);
@@ -231,19 +204,16 @@ try {
   for (const id of ['../secret.glb', join(temp, 'secret.glb'), 'asset-review.json']) ok(`cannot read ${id}`, await call('read_model', { id }) !== 'allowed');
   ok('cannot send a final model', /is final/.test(await call('send_review', { drafts: [{ id: 'props/oak_crate.glb', note: '', choices: {}, view: null, image: null }] })));
   ok('cannot use the dialog directly', /not allowed/.test(await call('plugin:dialog|open', { options: {} })));
-  blocked = [];
+  const blocked = allow.console = []; allow.words = /Content Security Policy/;
   const refused = await page.evaluate(() => fetch('https://example.com', { mode: 'no-cors' }).then(() => false, () => true)); await until(() => blocked.length, 3000);
-  ok('the policy blocks the network', refused && blocked.length > 0, blocked); await sleep(200); blocked = null;
+  ok('the policy blocks the network', refused && blocked.length > 0, blocked); await sleep(200); allow.console = null;
   await close();
 
   // Next start
-  page = await open();
+  page = await open(); ({ text, look } = helpers(page));
   await page.waitForSelector('.row'); ok('remembers the folder', await text('#project') === 'Shop models'); ok('and what is final', !!(await page.$('[data-id="props/oak_crate.glb"] .lock')));
   await close();
-  await rm(work, { recursive: true }); page = await open();
+  await rm(work, { recursive: true }); page = await open(); ({ look } = helpers(page));
   ok('welcomes when the folder is gone', await until(async () => page.$eval('body', b => b.className === 'empty')));
   await look('5-welcome');
-} catch (e) { ok('the test ran to its end', false, e.stack); }
-finally { run.last?.kill(); await close().catch(() => {}); await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
-console.log(`${good} ok, ${bad} failed`);
-process.exit(bad ? 1 : 0);
+}, () => run.last?.kill());

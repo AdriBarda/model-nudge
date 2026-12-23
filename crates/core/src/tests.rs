@@ -266,3 +266,132 @@ fn a_star_stands_for_anything() {
         assert!(!fits(pattern, text), "{pattern} {text}");
     }
 }
+
+#[test]
+fn models_come_in_many_formats() {
+    let f = Folder::new();
+    f.put("a/chair.fbx", "x").put("a/chair.obj", "x").put("a/lamp.v2.gltf", "{}").put("a/lamp.v2.bin", "").put("bust.STL", "x").put("notes.blend", "");
+    let p = f.open();
+    let seen: Vec<_> = p.models().unwrap().iter().map(|m| (m.id.clone(), m.title.clone(), m.format.clone(), m.loose)).collect();
+    let row = |id: &str, title: &str, format: &str, loose| (id.to_string(), title.to_string(), format.to_string(), loose);
+    assert_eq!(seen, [row("bust.STL", "Bust", "stl", false), row("a/chair.fbx", "Chair", "fbx", true), row("a/chair.obj", "Chair", "obj", true), row("a/lamp.v2.gltf", "Lamp.v2", "gltf", true)]);
+    assert!(p.text(&[item("a/lamp.v2.gltf", "")]).contains("1. Lamp.v2\n"));
+    assert!(p.model_path("notes.blend").is_err());
+    f.put(SETTINGS, r#"{"formats":["fbx"],"groups":[{"name":"Seats","models":["chair"]}]}"#);
+    let only: Vec<_> = f.open().models().unwrap().into_iter().map(|m| (m.id, m.group)).collect();
+    assert_eq!(only, [("a/chair.fbx".to_string(), "Seats".to_string())]);
+    f.put(SETTINGS, r#"{"formats":["blend"]}"#);
+    assert!(Project::open(&f.0).unwrap_err().to_string().contains("\"blend\""));
+}
+
+#[test]
+fn a_model_changes_with_the_parts_named_after_it() {
+    let f = Folder::new();
+    f.put("lamp.gltf", "{}").put("lamp.glb", "").put("lamp_color.png", "").put("lampshade.png", "");
+    let when = |name: &str, s: u64| fs::File::options().write(true).open(f.0.join(name)).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(s)).unwrap();
+    for (name, s) in [("lamp.gltf", 10), ("lamp.glb", 10), ("lamp_color.png", 20), ("lampshade.png", 30)] {
+        when(name, s);
+    }
+    let p = f.open();
+    let of = |id: &str| p.model(id).unwrap().modified;
+    assert_eq!((of("lamp.gltf"), of("lamp.glb")), (20_000, 10_000));
+    assert_eq!(p.models().unwrap(), ["lamp.glb", "lamp.gltf"].map(|id| p.model(id).unwrap()));
+}
+
+#[test]
+fn parts_are_found_near_the_model_and_nowhere_else() {
+    let f = Folder::new();
+    f.put("shop/art/fbx/chair.fbx", "").put("shop/art/fbx/chair.bin", "").put("shop/art/Textures/Wood.PNG", "").put("shop/art/fbx/chair.fbm/seat.jpg", "").put("secret.png", "").put("shop/plan.txt", "");
+    let p = Project::open(&f.0.join("shop")).unwrap();
+    let ends = |path: &str, end: &str| p.part(path).unwrap().ends_with(end);
+    assert!(ends("art/fbx/chair.bin", "art/fbx/chair.bin"));
+    assert!(ends("art/fbx/wood.png", "art/Textures/Wood.PNG"));
+    assert!(ends("art/fbx/gone/seat.jpg", "chair.fbm/seat.jpg"));
+    for path in ["../secret.png", "art/../../secret.png", "secret.png", "art/fbx/secret.png", "plan.txt", "art/fbx/chair.fbx", "", "art"] {
+        assert!(p.part(path).is_err(), "{path}");
+    }
+    assert!(p.part(&f.0.join("secret.png").to_string_lossy()).is_err());
+    assert_eq!(p.base(), "");
+    f.put("shop/asset-review.json", r#"{"models":"./art/fbx"}"#);
+    assert_eq!(Project::open(&f.0.join("shop")).unwrap().base(), "art/fbx");
+}
+
+#[test]
+fn a_viewer_gets_paths_and_follows() {
+    let f = Folder::new();
+    f.put("a chair.glb", "").put(SETTINGS, r#"{"viewer":{"command":["tools/show","--view={view}","{model}"]}}"#);
+    let p = f.open();
+    let viewer = p.settings.viewer.clone().unwrap();
+    assert!(viewer.follows() && viewer.label == "View in engine");
+    let command = p.viewer_command("a chair.glb").unwrap();
+    assert_eq!(Path::new(command.get_program()), p.root().join("tools/show"));
+    let words: Vec<_> = command.get_args().map(|w| w.to_string_lossy().into_owned()).collect();
+    assert_eq!(words, [format!("--view={}", p.root().join(".asset-review").join("view.json").display()), p.root().join("a chair.glb").display().to_string()]);
+    assert!(p.viewer_command("../x.glb").is_err());
+
+    let mut eye = Eye { id: "a chair.glb".into(), modified: 7, camera: [1.0, 2.0, 3.0], target: [0.0; 3], fov: 32.0 };
+    p.show(&eye, 2).unwrap();
+    let file = p.root().join(".asset-review/view.json");
+    let seen: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!((&seen["camera"][2], &seen["front"], &seen["modified"]), (&3.0.into(), &2.into(), &7.into()));
+    assert_eq!(seen["model"], p.root().join("a chair.glb").display().to_string());
+    eye.fov = f64::NAN;
+    assert!(p.show(&eye, 2).is_err());
+    p.hide();
+    assert!(!file.exists());
+
+    f.put(SETTINGS, r#"{"viewer":{"label":"Play","command":["engine","{model}"]}}"#);
+    let p = f.open();
+    assert_eq!(p.viewer_command("a chair.glb").unwrap().get_program(), "engine");
+    assert!(!p.settings.viewer.unwrap().follows());
+    f.put(SETTINGS, r#"{"viewer":{"command":[]}}"#);
+    assert!(Project::open(&f.0).is_err());
+}
+
+#[test]
+fn a_viewer_that_reads_all_the_time_misses_nothing() {
+    let f = Folder::new();
+    f.put("a.glb", "");
+    let p = f.open();
+    let eye = |n: u64| Eye { id: "a.glb".into(), modified: n, camera: [0.0; 3], target: [0.0; 3], fov: 32.0 };
+    p.show(&eye(0), 0).unwrap();
+    let file = p.root().join(".asset-review/view.json");
+    let reader = std::thread::spawn(move || loop {
+        let Ok(text) = fs::read_to_string(&file) else { continue };
+        let seen: serde_json::Value = serde_json::from_str(&text).expect("never half a file");
+        if seen["modified"] == 300 {
+            break;
+        }
+    });
+    for n in 1..=300 {
+        p.show(&eye(n), 0).unwrap();
+    }
+    reader.join().unwrap();
+}
+
+#[test]
+fn a_look_is_read_with_its_shaders() {
+    let f = Folder::new();
+    f.put("a.glb", "").put("art/look/look.json", r#"{"sky":"sky.glsl","lights":[{"name":"Dusk"},{"name":"Noon"}]}"#).put("art/look/sky.glsl", "vec3 sky(vec3 d) { return d; }").put("art/look/hills.glb", "hills").put("art/look/notes.txt", "");
+    f.put("secret.glb", "").put(SETTINGS, r#"{"look":"art/look/look.json"}"#);
+    let p = f.open();
+    let look = p.look().unwrap().unwrap();
+    assert_eq!(look.lights.iter().map(|l| l.title.as_str()).collect::<Vec<_>>(), ["Dusk", "Noon"]);
+    assert_eq!(look.shaders.keys().collect::<Vec<_>>(), ["sky.glsl"]);
+    assert_eq!(look.file["sky"], "sky.glsl");
+    assert_eq!(p.models().unwrap().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a.glb", "secret.glb"]);
+    assert_eq!(p.look_model("hills.glb").unwrap(), b"hills");
+    for name in ["../../secret.glb", "sky.glsl", "", "none.glb"] {
+        assert!(p.look_model(name).is_err(), "{name}");
+    }
+    let mut seen = item("a.glb", "");
+    seen.view = Some(View { light: look.lights[0].id.clone(), channel: "final".into(), camera: [1.0; 3], target: [0.0; 3] });
+    assert!(p.text(&[seen]).contains(", Dusk light"));
+    for settings in [r#"{"look":"../look.json"}"#, r#"{"look":"sky.glsl"}"#] {
+        f.put(SETTINGS, settings);
+        assert!(Project::open(&f.0).is_err());
+    }
+    f.put(SETTINGS, r#"{"look":"gone.json"}"#);
+    assert!(f.open().look().unwrap_err().to_string().contains("is missing"));
+    assert!(f.open().models().is_ok());
+}

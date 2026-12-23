@@ -1,27 +1,19 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LIGHTS, Surroundings, type Paper } from './lights';
 import { land, tiles, type Ground } from './ground';
 import { dome, type Dome } from './sky';
-import type { Floor, Shot, Sky } from './desk';
+import { read, type Source } from './formats';
+import { Scenery } from './look';
+import type { Floor, Look, Shot, Sky } from './desk';
 
 export const CHANNELS: Record<string, string> = { final: 'Shaded', color: 'Base colour', normal: 'Normal', rough: 'Roughness', metal: 'Metalness', ao: 'Occlusion', wire: 'Wireframe' };
 type Surface = THREE.MeshStandardMaterial;
-export interface Facts { triangles: number; size: THREE.Vector3; textures: number; largest: number; materials: number; meshes: number; clips: number }
-interface Loaded { root: THREE.Group; box: THREE.Box3; clips: THREE.AnimationClip[]; facts: Facts }
+export interface Facts { triangles: number; size: THREE.Vector3; unit: boolean; textures: number; largest: number; materials: number; meshes: number; clips: number; missing: string[] }
+interface Loaded { id?: string; root: THREE.Object3D; box: THREE.Box3; clips: THREE.AnimationClip[]; facts: Facts }
 
-const loader = new GLTFLoader();
-loader.setDRACOLoader(new DRACOLoader());
-loader.setMeshoptDecoder(MeshoptDecoder);
-
-async function parse(data: ArrayBuffer): Promise<Loaded> {
-  const { scene: root, animations: clips } = await loader.parseAsync(data, '').catch(e => {
-    if (/KTX2/.test(String(e))) throw new Error('This model uses KTX2 textures, which are not supported yet.');
-    throw e;
-  });
+async function parse(source: Source): Promise<Loaded> {
+  const { root, clips, unit, missing } = await read(source);
   root.updateWorldMatrix(true, true);
   const box = new THREE.Box3(), materials = new Set<THREE.Material>(), images = new Map<unknown, number>();
   let triangles = 0, meshes = 0;
@@ -40,7 +32,7 @@ async function parse(data: ArrayBuffer): Promise<Loaded> {
     }
   });
   if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
-  return { root, box, clips, facts: { triangles: Math.round(triangles), size: box.getSize(new THREE.Vector3()), textures: images.size, largest: Math.max(0, ...images.values()), materials: materials.size, meshes, clips: clips.length } };
+  return { root, box, clips, facts: { triangles: Math.round(triangles), size: box.getSize(new THREE.Vector3()), unit, textures: images.size, largest: Math.max(0, ...images.values()), materials: materials.size, meshes, clips: clips.length, missing } };
 }
 
 function discard({ root }: Loaded) {
@@ -70,6 +62,9 @@ function flat(src: Surface, channel: string, paper: Paper): THREE.Material {
   return m;
 }
 
+/** Whether the user asked their system for less movement. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -84,7 +79,13 @@ export class View {
   private asked = 0;
   private sky: Dome | null = null;        // the user's own sky, while it is the light
   private bright = 1;
+  private scenery: Scenery | null = null;   // the look of the project, in use while its light is on
+  private pixels = { w: 1, h: 1, ratio: 1 };
+  private drawn = 0;
+  /** What the graphics card said about shaders that it refused. */
+  readonly refused: string[] = [];
   private lit = 0;
+  private looked = 0;
   private kept = new Map<string, Loaded>();
   private now: Loaded | null = null;
   private mixer: THREE.AnimationMixer | null = null;
@@ -117,6 +118,10 @@ export class View {
     this.renderer.shadowMap.autoUpdate = false;   // moving the camera does not move the shadows
     this.renderer.toneMapping = THREE.NeutralToneMapping;   // made to keep the colours of a material as they are
     this.around = new Surroundings(this.renderer);
+    this.renderer.debug.onShaderError = (gl, _, ...shaders) => {
+      const log = shaders.map(s => gl.getShaderInfoLog(s)?.replace(/\0/g, '').trim()).filter(Boolean).join('\n') || 'A shader could not be used.';
+      this.refused.push(this.scenery?.explain(log) ?? log);
+    };
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.radius = 4;
@@ -145,15 +150,17 @@ export class View {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.pixels = { w, h, ratio };
+    this.scenery?.resize(w, h, ratio);
     this.stale = true;
   }
 
   /** Show a model. `key` changes with its contents. Answers null when another model was asked for meanwhile. */
-  async show(key: string, load: () => Promise<ArrayBuffer>, stay = false): Promise<Facts | null> {
+  async show(key: string, source: Source, stay = false): Promise<Facts | null> {
     const ticket = ++this.ticket;
     let it = this.kept.get(key);
     if (!it) {
-      const fresh = await parse(await load());
+      const fresh = await parse(source);
       if (ticket !== this.ticket) { discard(fresh); return null; }
       it = fresh;
     }
@@ -161,6 +168,7 @@ export class View {
     this.kept.set(key, it);
     if (this.now) this.scene.remove(this.now.root);
     this.now = it;
+    it.id = key.split('|')[0];
     for (const [k, old] of this.kept) { if (this.kept.size <= this.keep) break; if (old !== it) { this.kept.delete(k); discard(old); } }
     this.scene.add(it.root);
     this.mixer = it.clips.length ? new THREE.AnimationMixer(it.root) : null;
@@ -172,16 +180,30 @@ export class View {
     return it.facts;
   }
 
+  /** Read every model from its file again the next time it is shown. */
+  forget() {
+    for (const [key, old] of [...this.kept]) { this.kept.delete(key); if (old === this.now) this.kept.set('', old); else discard(old); }
+  }
+
   setLight(name: string) {
     this.stale = true;
-    const sky = this.sky?.id === name ? this.sky : null, l = LIGHTS[name] ?? LIGHTS.studio, { key, power, from } = sky ?? l;
-    this.light = sky || LIGHTS[name] ? name : 'studio';
+    const own = this.scenery?.has(name) ? this.scenery : null;
+    if (!own) this.scenery?.leave();
+    const was = this.light;
+    const sky = this.sky?.id === name ? this.sky : null, l = LIGHTS[name] ?? LIGHTS.studio, { key, power, from } = own ? { key: own.sun.color, power: 1, from: own.sun.from } : sky ?? l;
+    this.light = own || sky || LIGHTS[name] ? name : 'studio';
     this.backdrop();
-    this.scene.environment = sky ? sky.picture : this.around.get(this.light);
-    this.scene.environmentIntensity = sky ? this.bright : l.around;
+    if (!own) this.scene.environment = sky ? sky.picture : this.around.get(this.light);
+    if (!own) this.scene.environmentIntensity = sky ? this.bright : l.around;
     this.scene.backgroundIntensity = sky ? this.bright : 1;
     this.sun.color.set(key);
     this.sun.intensity = sky ? power * this.bright : power;
+    if (own) {
+      const it = this.now && { id: this.now.id!, root: this.now.root, box: this.now.box };
+      own.set(this.light, this.sun, it, !this.ground);
+      this.sun.color.set(own.sun.color);
+    }
+    if (was !== this.light) this.setChannel(this.channel);   // the look has materials of its own
     if (!this.now) return;
     const { box } = this.now, c = box.getCenter(new THREE.Vector3()), r = Math.max(0.01, box.getSize(new THREE.Vector3()).length() / 2);
     this.sun.position.copy(c).addScaledVector(new THREE.Vector3(...from).normalize(), r * 4);
@@ -206,12 +228,13 @@ export class View {
     this.now?.root.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return;
       o.userData.final ??= o.material;
-      if (o.material !== o.userData.final) for (const m of ([] as THREE.Material[]).concat(o.material)) m.dispose();
-      const src = o.userData.final as Surface | Surface[];
-      o.material = this.channel === 'final' ? src : Array.isArray(src) ? src.map(m => flat(m, this.channel, this.paper)) : flat(src, this.channel, this.paper);
+      if (o.userData.flat) for (const m of ([] as THREE.Material[]).concat(o.material)) m.dispose();
+      o.userData.flat = this.channel !== 'final';
+      const src = o.userData.final as Surface | Surface[], own = this.own;
+      o.material = this.channel === 'final' ? !own ? src : Array.isArray(src) ? src.map(m => own.dress(m, this.now!.id!)) : own.dress(src, this.now!.id!) : Array.isArray(src) ? src.map(m => flat(m, this.channel, this.paper)) : flat(src, this.channel, this.paper);
     });
-    const plain = this.channel !== 'final';
-    this.floor.visible = this.grid.visible = !plain && !this.ground;
+    const plain = this.channel !== 'final', bare = !this.ground && !this.own;
+    this.floor.visible = this.grid.visible = !plain && bare;
     if (this.ground) this.ground.root.visible = !plain;
     this.backdrop();
   }
@@ -230,20 +253,36 @@ export class View {
     this.setLight(name);
     if (old !== next) old?.dispose();
   }
+  /** The look in use now. */
+  private get own() { return this.scenery?.has(this.light) ? this.scenery : null; }
+
+  /** Take the look of a project, or none. A light of the old one gives way to the studio. */
+  async setLook(look: Look | null, load: (name: string) => Promise<ArrayBuffer>) {
+    const asked = ++this.looked, next = look && await Scenery.open(this.renderer, this.scene, this.camera, { ...look }, load);
+    if (asked !== this.looked) { next?.dispose(); return; }
+    const old = this.scenery;
+    this.scenery = next;
+    this.refused.length = 0;
+    next?.resize(this.pixels.w, this.pixels.h, this.pixels.ratio);
+    this.setLight(this.light);
+    this.setChannel(this.channel);
+    old?.dispose();
+  }
   brighten(power: number) { this.bright = power; this.setLight(this.light); }
 
   /** Stand the models on a floor of the user's own, or on the grid again. */
-  async setFloor(floor: Floor | null, read: (id: string, part: string) => Promise<ArrayBuffer>) {
+  async setFloor(floor: Floor | null, load: (id: string, part: string) => Promise<ArrayBuffer>) {
     const asked = ++this.asked;
     let next: Ground | null = null;
     if (floor?.parts[0] === 'model') {
-      const it = await parse(await read(floor.id, 'model'));
+      const it = await parse({ format: 'glb', from: '', data: () => load(floor.id, 'model') });
       next = land(it.root, () => discard(it));
-    } else if (floor) next = await tiles(floor.parts, floor.size, part => read(floor.id, part), Math.min(16, this.renderer.capabilities.getMaxAnisotropy()));
+    } else if (floor) next = await tiles(floor.parts, floor.size, part => load(floor.id, part), Math.min(16, this.renderer.capabilities.getMaxAnisotropy()));
     if (asked !== this.asked) { next?.dispose(); return; }
     if (this.ground) { this.scene.remove(this.ground.root); this.ground.dispose(); }
     this.ground = next;
     if (next) this.scene.add(next.root);
+    if (this.own) this.setLight(this.light);
     this.lay();
     this.setChannel(this.channel);
   }
@@ -259,6 +298,9 @@ export class View {
     this.setChannel(this.channel);
   }
   private backdrop() {
+    const own = this.channel === 'final' && this.own;
+    if (this.scenery) this.scenery.shown = !!own;
+    if (own) { this.scene.background = null; return; }
     const { paper } = this, light = paper === 'light', dim = LIGHTS[this.light]?.back, sky = this.channel === 'final' && paper !== 'none' && this.sky?.id === this.light ? this.sky : null;
     const plain = { light: '#cdcdcd', dark: '#2a2a2a', review: '#4a4a4a' };
     this.scene.background = sky ? sky.picture : paper === 'none' ? null : new THREE.Color((this.channel === 'final' && dim ? dim : plain)[paper]);
@@ -311,6 +353,11 @@ export class View {
     const list = (v: THREE.Vector3) => v.toArray().map(n => +n.toFixed(4)) as [number, number, number];
     return { light: this.light, channel: this.channel, camera: list(this.camera.position), target: list(this.controls.target) };
   }
+  /** Where the camera is, for a program that shows the same. */
+  eye() {
+    const { camera, target } = this.shot();
+    return { camera, target, fov: this.camera.fov };
+  }
   look(s: Shot) {
     if (this.channel !== s.channel) this.setChannel(s.channel);
     if (this.light !== s.light) this.setLight(s.light);
@@ -327,7 +374,7 @@ export class View {
     this.figure.visible = false;
     this.resize(w, h, 1);
     this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(this.scene, this.camera);
+    this.draw(0);
     const url = this.canvas.toDataURL(type, 0.9);
     this.figure.visible = aid;
     this.resize(size.x, size.y, ratio);   // and draw the usual picture again on the next frame
@@ -345,14 +392,19 @@ export class View {
     // Draw only when the picture changes, and leave the graphics card to other programs.
     // The controls keep quiet about small steps, so compare with the last frame here.
     const { position, quaternion } = this.camera, far = position.distanceTo(this.controls.target);
+    const own = this.channel === 'final' && this.own, alive = !!own && own.moving && !calm.matches && t - this.drawn > 30;
     const still = this.seen.position.distanceTo(position) < far * 1e-5 && this.seen.quaternion.angleTo(quaternion) < 1e-5;
-    if (still && !this.stale && !this.playing) return;
+    if (still && !this.stale && !this.playing && !alive) return;
     if (!still) this.moved = t;
     if (this.stale || this.playing) this.renderer.shadowMap.needsUpdate = true;
     this.stale = false;
     this.seen.position.copy(position);
     this.seen.quaternion.copy(quaternion);
-    this.renderer.render(this.scene, this.camera);
+    this.draw(calm.matches ? 0 : Math.min(0.05, (t - this.drawn) / 1000));
+    this.drawn = t;
+  }
+  private draw(dt: number) {
+    if (this.own && this.channel === 'final') this.own.draw(dt); else this.renderer.render(this.scene, this.camera);
   }
 
   /** Empty the stage. */
@@ -370,6 +422,8 @@ export class View {
     this.now = null;
     this.asked++;
     this.lit++;
+    this.looked++;
+    this.scenery?.dispose();
     this.ground?.dispose();
     this.sky?.dispose();
     this.around.dispose();

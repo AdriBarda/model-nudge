@@ -1,4 +1,4 @@
-import { desk, type Floors, type Folder, type Model, type Shot, type Skies, type Status } from './desk';
+import { desk, sourceOf, type Floors, type Eye, type Folder, type Model, type Shot, type Skies, type Status } from './desk';
 import { Drafts } from './drafts';
 import { LIGHTS } from './lights';
 import { theme, type Theme } from './theme';
@@ -24,6 +24,7 @@ const view = await View.open($<HTMLCanvasElement>('canvas'), theme.shown).catch(
 });
 const pictures = new Map<string, string>();   // thumbnails by model id
 let folder: Folder | null = null, drafts = new Drafts(''), current: Model | null = null, sending = false;
+let onScreen: Model | null = null, touched = 0;   // the model whose picture has arrived, and when a part of any changed
 const key = (m: Model) => `${m.id}|${m.modified}|${m.bytes}`;
 const isFinal = (id: string) => folder?.finals.includes(id) ?? false;
 const ready = () => folder ? drafts.items(folder.models.map(m => m.id).filter(id => !isFinal(id))) : [];
@@ -46,7 +47,7 @@ function drawList() {
     if (title) list.append(make('h3', {}, make('button', { ariaExpanded: String(open), onclick: () => fold(name) }, make('span', {}, title), make('small', {}, String(models.length)))));
     if (open) list.append(...models.map(drawRow));
   }
-  if (!shown.length) list.append(make('p', {}, folder?.models.length ? 'Nothing matches.' : 'There are no .glb files in this folder yet. They appear here as soon as they are saved.'));
+  if (!shown.length) list.append(make('p', {}, folder?.models.length ? 'Nothing matches.' : 'There are no models in this folder yet. They appear here as soon as they are saved.'));
   list.scrollTop = at;
   markRow();
 }
@@ -54,7 +55,7 @@ function drawList() {
 function drawRow(m: Model) {
   const url = pictures.get(m.id), fixed = isFinal(m.id);
   const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
-  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title)));
+  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title), ...(mixed() ? [make('small', {}, m.format)] : [])));
   row.dataset.id = m.id;
   if (!fixed) {
     const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
@@ -64,6 +65,9 @@ function drawRow(m: Model) {
   else row.append(make('i', { className: 'lock', role: 'img', title: 'Final', ariaLabel: 'Final' }));
   return row;
 }
+
+/** The list only names the formats when there are several. */
+const mixed = () => new Set(folder?.models.map(m => m.format)).size > 1;
 
 /** The groups that are closed, remembered for each folder. */
 function folded() {
@@ -91,7 +95,8 @@ function markRow(follow = false) {
 // ---- model on screen
 
 const size = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
-function measure({ x, y, z }: { x: number; y: number; z: number }) {
+function measure({ x, y, z }: { x: number; y: number; z: number }, unit: boolean) {
+  if (!unit) return `${[x, y, z].map(n => +n.toPrecision(4)).join(' × ')}, no unit`;   // the file does not say
   const metres = Math.max(x, y, z) >= 1;
   return `${[x, y, z].map(n => metres ? n.toFixed(2) : (n * 100).toFixed(1)).join(' × ')} ${metres ? 'm' : 'cm'}`;
 }
@@ -99,10 +104,11 @@ function measure({ x, y, z }: { x: number; y: number; z: number }) {
 function drawFacts(m: Model, f: Facts | null) {
   const rows: [string, string][] = f ? [
     ['Triangles', f.triangles.toLocaleString('en')],
-    ['Size', measure(f.size)],
+    ['Size', measure(f.size, f.unit)],
     ['Textures', f.textures ? `${f.textures}, up to ${f.largest} px` : 'None'],
     ['Materials', String(f.materials)], ['Meshes', String(f.meshes)],
     ...(f.clips ? [['Animations', String(f.clips)] as [string, string]] : []),
+    ...(f.missing.length ? [['Missing files', f.missing.join(', ')] as [string, string]] : []),
   ] : [];
   $('facts').replaceChildren(...[...rows, ['File size', size(m.bytes)]].flatMap(([k, v]) => [make('dt', {}, k), make('dd', {}, v)]));
 }
@@ -115,8 +121,9 @@ async function show(m: Model, stay = false) {
   markRow(true);
   drawPanel();
   try {
-    const facts = await view.show(key(m), () => desk.model(m.id), stay);
+    const facts = await view.show(key(m), sourceOf(m, folder!.base), stay);
     if (!facts) return;
+    onScreen = m;
     drawFacts(m, facts);
     $('trouble').hidden = true;
     button('play').hidden = !facts.clips;
@@ -131,7 +138,7 @@ async function show(m: Model, stay = false) {
 }
 
 function clearScreen() {
-  current = null;
+  current = onScreen = null;
   $('title').textContent = 'No model';
   $('file').textContent = '';
   $('facts').replaceChildren();
@@ -184,6 +191,8 @@ function drawStatus(s: Status) {
   $('agent').classList.toggle('on', s.listening);
   $('agent').textContent = (s.listening ? 'An agent is listening.' : 'No agent is listening. Reviews wait in the folder until one asks.') + waiting;
   button('invite').hidden = s.listening;
+  press('viewer', s.viewing);
+  if (s.trouble) say(s.trouble);
   if (changed) { drawList(); drawPanel(); }
 }
 
@@ -192,12 +201,13 @@ async function photograph(ids: string[]) {
   const shots: (string | null)[] = [], lens = await View.open(document.createElement('canvas'), 'review', 1);
   lens.resize(1280, 800, 1);
   try {
+    await lens.setLook(folder!.look, desk.lookModel).catch(() => {});
     await lens.setFloor(floor(), desk.floor).catch(() => {});   // the agent sees the same ground
     for (const id of ids) {
       const m = folder!.models.find(x => x.id === id)!, at = drafts.get(id).view;
       try {
         lens.setChannel('final');
-        await lens.show(id, () => desk.model(id));
+        await lens.show(id, sourceOf(m, folder!.base));
         await lens.shine(at?.light ?? 'studio', skyOf(at?.light), desk.sky).catch(() => lens.setLight('studio'));
         if (at) lens.look(at);
         shots.push(lens.picture(1280, 800));
@@ -229,20 +239,23 @@ function say(...what: (Node | string)[]) { $('said').replaceChildren(...what); }
 // ---- folder
 
 function enter(f: Folder) {
-  const other = f.root !== folder?.root;
+  const other = f.root !== folder?.root, fresh = other || f.look?.modified !== folder?.look?.modified || f.look_trouble !== folder?.look_trouble;
   folder = f;
   document.body.classList.remove('empty');
   $('project').textContent = f.title;
   $('project').title = f.root;
-  if (other) { drafts = new Drafts(f.root); pictures.clear(); current = null; search.value = ''; say(''); }
+  button('viewer').hidden = !f.viewer;
+  button('viewer').textContent = f.viewer;
+  if (other) { drafts = new Drafts(f.root); pictures.clear(); current = onScreen = null; search.value = ''; say(''); }
   drawList();
   drawStatus(f);
-  if (other) { void lay(floor()?.id ?? null); void shine(localStorage.getItem(`light:${f.root}`) ?? 'studio'); } else { drawFloor(); drawTools(); }
+  if (other) void lay(floor()?.id ?? null);
+  if (fresh) void dress(); else { drawFloor(); drawTools(); }
   const now = f.models.find(m => m.id === current?.id);
   if (!now) { if (f.models[0]) void show(f.models[0]); else clearScreen(); }
   else if (key(now) !== key(current!)) void show(now, true);
   else { current = now; drawPanel(); }
-  void thumbs.start(f.models);
+  void thumbs.start(f.models, f.base);
 }
 
 async function ask(from: () => Promise<Folder | null>) {
@@ -258,7 +271,7 @@ const floor = () => folder?.floors.find(f => f.id === localStorage.getItem(`floo
 function drawFloor() {
   const now = floor();
   underfoot.replaceChildren(
-    make('option', { value: '' }, 'Grid'), ...(folder?.floors ?? []).map(f => make('option', { value: f.id }, f.title)),
+    make('option', { value: '' }, folder?.look?.lights.some(l => l.id === view.light) ? 'From the look' : 'Grid'), ...(folder?.floors ?? []).map(f => make('option', { value: f.id }, f.title)),
     make('hr'), make('option', { value: '+' }, 'Choose a file…'), ...(now ? [make('option', { value: '-' }, `Forget ${now.title}`)] : []));
   underfoot.value = now?.id ?? '';
   $('tile').hidden = !now || now.parts[0] === 'model';
@@ -306,10 +319,10 @@ const lamp = $<HTMLSelectElement>('light'), glow = $<HTMLInputElement>('power');
 const skyOf = (id = '') => folder?.skies.find(s => s.id === id) ?? null;
 
 /** Light the models with one of the lights of the app or a sky of the user's own, and remember it. */
-async function shine(light: string) {
+async function shine(light: string, keep = true) {
   if (!folder) return;
   const key = `light:${folder.root}`;
-  localStorage.setItem(key, light);
+  if (keep) localStorage.setItem(key, light);
   try { await view.shine(light, skyOf(light), desk.sky); }
   catch (e) {
     say(`${skyOf(light)?.title} could not be used as a sky. ${why(e)}`);
@@ -326,6 +339,30 @@ async function recall(v: Shot, still = () => true) {
   drawTools();
 }
 
+/** Take the look of the folder. The first time there is one, use it. */
+async function dress() {
+  if (!folder) return;
+  const { root, look, look_trouble } = folder, known = `look:${root}`;
+  let wrong = look_trouble;
+  if (!wrong) await view.setLook(look, desk.lookModel).catch(e => { wrong = why(e); });
+  if (folder?.root !== root) return;
+  if (wrong) await view.setLook(null, desk.lookModel);
+  const start = look && !wrong && !localStorage.getItem(known) ? look.lights[0].id : localStorage.getItem(`light:${root}`) ?? 'studio';
+  if (look && !wrong) localStorage.setItem(known, '1');
+  await shine(start, !wrong);
+  if (wrong) say(`The look of this folder cannot be used. ${wrong}`);
+  if (look || wrong) { report = 3; troubled = wrong; }
+}
+
+/** A few frames later the shaders are in use, and whoever wrote them can read how it went. */
+let report = 0, troubled: string | null = null;
+function tellLook() {
+  if (!report || (!troubled && !onScreen) || --report) return;
+  const wrong = [...(troubled ? [troubled] : []), ...new Set(view.refused)].join('\n\n');
+  if (wrong && !troubled) say(`The look of this folder has a mistake. ${wrong}`);
+  void desk.lookReport(wrong || 'The look works.', wrong ? null : view.picture(1280, 800)).catch(() => {});
+}
+
 async function skies(from: Promise<Skies | null>) {
   try {
     const answer = await from;
@@ -336,6 +373,10 @@ async function skies(from: Promise<Skies | null>) {
 lamp.onchange = () => {
   const now = skyOf(view.light);
   if (lamp.value === '+') void skies(desk.chooseSky());
+  else if (lamp.value === '?') {
+    drawTools();
+    void desk.lookGuide().then(t => navigator.clipboard.writeText(t)).then(() => say('Copied. Paste it into the chat with your coding agent, and it will build the look of your game here.'), e => say(`Not copied. ${why(e)}`));
+  }
   else if (lamp.value === '-') { if (now) void skies(desk.removeSky(now.id)); }
   else void shine(lamp.value);
 };
@@ -354,9 +395,11 @@ function press(id: string, on: boolean) { button(id).setAttribute('aria-pressed'
 function drawTools() {
   const now = skyOf(view.light);
   lamp.replaceChildren(
+    ...(folder?.look && !folder.look_trouble ? [...folder.look.lights.map(l => make('option', { value: l.id }, l.title)), make('hr')] : []),
     ...Object.entries(LIGHTS).map(([value, l]) => make('option', { value }, l.name)), ...(folder?.skies ?? []).map(s => make('option', { value: s.id }, s.title)),
-    make('hr'), make('option', { value: '+' }, 'Choose a sky…'), ...(now ? [make('option', { value: '-' }, `Forget ${now.title}`)] : []));
+    make('hr'), make('option', { value: '+' }, 'Choose a sky…'), make('option', { value: '?' }, folder?.look ? 'Change the look with an agent…' : 'Look like my game…'), ...(now ? [make('option', { value: '-' }, `Forget ${now.title}`)] : []));
   lamp.value = view.light;
+  underfoot.options[0].textContent = folder?.look?.lights.some(l => l.id === view.light) ? 'From the look' : 'Grid';
   $('dim').hidden = !now;
   if (now && document.activeElement !== glow) glow.value = String(now.power);
   $<HTMLSelectElement>('channel').value = view.channel;
@@ -367,6 +410,27 @@ button('turn').onclick = () => press('turn', view.turning = !view.turning);
 button('play').onclick = () => press('play', view.playing = !view.playing);
 button('person').onclick = () => press('person', view.person = !view.person);
 button('frame').onclick = () => view.frame();
+
+// ---- the user's own viewer
+
+const looking = (m: Model): Eye => ({ id: m.id, modified: Math.max(m.modified, touched), ...view.eye() });
+let told = '', telling = false;
+/** Tell the viewer what is on screen, one message at a time. */
+function lead() {
+  if (!folder?.viewing || !onScreen || telling) return;
+  const eye = looking(onScreen), words = JSON.stringify(eye);
+  if (words === told) return;
+  telling = true;
+  desk.follow(eye).then(() => { told = words; }, () => {}).finally(() => { telling = false; });
+}
+button('viewer').onclick = async () => {
+  if (!onScreen) return;
+  button('viewer').disabled = true;
+  try { say(''); told = ''; drawStatus(await desk.openViewer(looking(onScreen))); } catch (e) { say(why(e)); }
+  button('viewer').disabled = false;
+};
+
+// ---- notes
 
 note.oninput = () => {
   if (!current) return;
@@ -407,8 +471,13 @@ addEventListener('keydown', e => {
 
 // Resizing wipes the canvas, so draw again before the window shows it.
 new ResizeObserver(([{ contentRect: r }]) => { if (r.width && r.height) { view.resize(r.width, r.height); view.render(); } }).observe($('canvas').parentElement!);
-(function loop() { view.render(); requestAnimationFrame(loop); })();
+(function loop() { view.render(); lead(); tellLook(); requestAnimationFrame(loop); })();
 
-void desk.onChange(() => { if (folder) void ask(desk.reload); });
+void desk.onChange(async parts => {
+  if (!folder) return;
+  if (parts) { view.forget(); touched = Date.now(); }
+  await ask(desk.reload);
+  if (parts && current?.loose) void show(current, true);
+});
 setInterval(() => { if (folder && !document.hidden) desk.status().then(drawStatus, () => {}); }, 1500);
 void ask(desk.first);

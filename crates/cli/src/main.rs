@@ -7,11 +7,12 @@ use std::process::ExitCode;
 use asset_review_core::Project;
 
 const HELP: &str = "\
-asset-review: hear what a reviewer wants changed in a folder of GLB models
+asset-review: hear what a reviewer wants changed in a folder of 3D models
 
   asset-review next [folder]     wait for a review, print it and exit
   asset-review final [folder]    list the approved models, which nobody should change
   asset-review models [folder]   list every model
+  asset-review look [folder]     print how to make the app show the models as a game does
 
   --now     with next: do not wait if there is nothing yet
   --json    print JSON instead of text
@@ -32,7 +33,7 @@ fn run() -> Result<String, String> {
         }
     }
     let command = words.first().and_then(|w| w.to_str()).unwrap_or("").to_string();
-    if words.len() > 2 || !matches!(command.as_str(), "next" | "final" | "models") {
+    if words.len() > 2 || !matches!(command.as_str(), "next" | "final" | "models" | "look") {
         return Err(HELP.into());
     }
     let project = match words.get(1) {
@@ -50,6 +51,7 @@ fn run() -> Result<String, String> {
             }
             Ok(reviews.iter().map(|r| project.text(&r.items)).collect::<Vec<_>>().join("\n"))
         }
+        "look" => Ok(project.look_manual()),
         "final" => {
             let finals = project.finals().map_err(|e| e.to_string())?;
             if json { as_json(serde_json::to_string_pretty(&finals)) } else { Ok(lines(finals.into_iter().collect())) }
