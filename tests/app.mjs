@@ -19,13 +19,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (test, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v || Date.now() > end) return v; await sleep(60); } };
 const run = (...args) => new Promise(done => { const p = execFile(cli, args, { encoding: 'utf8' }, (e, text, err) => done({ code: e ? e.code : 0, text, err })); run.last = p; });
 
-let program, browser, blocked = null;   // `blocked` collects the complaints of a refused request
+let program, browser, expected = null, blocked = null;   // `blocked` collects the complaints of a refused request
 async function open(...args) {
   // Its own profile: the test neither sees nor touches the settings of the installed app.
   program = spawn(app, args, { env: { ...process.env, APPDATA: join(temp, 'roaming'), LOCALAPPDATA: join(temp, 'local'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: 'inherit' });
   browser = await until(() => puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }).catch(() => null), 30000);
   const page = await until(async () => (await browser.pages()).find(p => /tauri/.test(p.url())));
-  page.on('pageerror', e => ok('no error in the window', false, e.message));
+  page.on('pageerror', e => { if (!expected?.test(e.message)) ok('no error in the window', false, e.message); });
   page.on('console', m => { if (m.type() !== 'error') return; if (blocked && /Content Security Policy/.test(m.text())) blocked.push(m.text()); else ok('nothing on the console', false, m.text()); });
   return page;
 }
@@ -108,6 +108,20 @@ try {
   await page.click('[data-id="broken.glb"] button');
   ok('a broken file is explained', await until(async () => /could not be opened/.test(await text('#trouble')) && !(await page.$eval('#trouble', e => e.hidden))));
   await rm(join(work, 'broken.glb')); ok('and leaves when deleted', await until(async () => (await rows()).length === 3));
+
+  // Graphics that start late, or never
+  const refuse = async times => {
+    const { identifier } = await page.evaluateOnNewDocument(n => {
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' && n-- > 0 ? null : real.call(this, kind, ...rest); };
+    }, times);
+    await page.reload();
+    return () => page.removeScriptToEvaluateOnNewDocument(identifier);
+  };
+  let again = await refuse(3); ok('waits for the graphics to start', await until(async () => (await rows()).length === 3)); await again();
+  expected = /3D graphics could not start/;
+  again = await refuse(1e6); ok('says so when they never do', await until(async () => expected.test(await text('#wrong')))); await again(); await sleep(200);
+  expected = null; await page.reload(); await page.waitForSelector('.row');
 
   // The window has no other powers
   const call = (cmd, args) => page.evaluate((c, a) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', e => String(e)), cmd, args);

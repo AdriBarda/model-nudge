@@ -14,7 +14,8 @@ export class Thumbs {
       if (url) this.put(m.id, url); else missing.push(m);
     }
     if (!missing.length) return;
-    const view = new View(document.createElement('canvas'), 1);
+    const view = await View.open(document.createElement('canvas'), 1).catch(() => null);
+    if (!view) return;   // the list works without pictures
     view.resize(320, 320, 1);
     for (const m of missing) {
       try {

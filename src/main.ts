@@ -16,7 +16,11 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, set: Partial<HTMLEl
   return e;
 }
 
-const view = new View($<HTMLCanvasElement>('canvas'));
+const view = await View.open($<HTMLCanvasElement>('canvas')).catch(e => {
+  button('start').hidden = true;
+  $('wrong').textContent = why(e);
+  throw e;
+});
 const pictures = new Map<string, string>();   // thumbnails by model id
 let folder: Folder | null = null, drafts = new Drafts(''), current: Model | null = null, sending = false;
 const key = (m: Model) => `${m.id}|${m.modified}|${m.bytes}`;
@@ -158,7 +162,7 @@ function drawStatus(s: Status) {
 
 /** A picture of every model from its saved view, taken off screen. */
 async function photograph(ids: string[]) {
-  const shots: (string | null)[] = [], lens = new View(document.createElement('canvas'), 1);
+  const shots: (string | null)[] = [], lens = await View.open(document.createElement('canvas'), 1);
   lens.resize(1280, 800, 1);
   try {
     for (const id of ids) {
