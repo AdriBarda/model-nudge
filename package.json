@@ -1,0 +1,27 @@
+{
+  "name": "asset-review",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --no-bundle",
+    "check": "tsc && cargo test --workspace",
+    "test:app": "node tests/app.mjs",
+    "web:dev": "vite",
+    "web:build": "tsc && vite build",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/three": "^0.188.0",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

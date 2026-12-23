@@ -1,0 +1,282 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { LIGHTS, Surroundings } from './lights';
+import type { Shot } from './desk';
+
+export const CHANNELS: Record<string, string> = { final: 'Shaded', color: 'Base colour', normal: 'Normal', rough: 'Roughness', metal: 'Metalness', ao: 'Occlusion', wire: 'Wireframe' };
+type Surface = THREE.MeshStandardMaterial;
+export interface Facts { triangles: number; size: THREE.Vector3; textures: number; largest: number; materials: number; meshes: number; clips: number }
+interface Loaded { root: THREE.Group; box: THREE.Box3; clips: THREE.AnimationClip[]; facts: Facts }
+
+const loader = new GLTFLoader();
+loader.setDRACOLoader(new DRACOLoader());
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+async function parse(data: ArrayBuffer): Promise<Loaded> {
+  const { scene: root, animations: clips } = await loader.parseAsync(data, '').catch(e => {
+    if (/KTX2/.test(String(e))) throw new Error('This model uses KTX2 textures, which are not supported yet.');
+    throw e;
+  });
+  root.updateWorldMatrix(true, true);
+  const box = new THREE.Box3(), materials = new Set<THREE.Material>(), images = new Map<unknown, number>();
+  let triangles = 0, meshes = 0;
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    meshes++;
+    const g = o.geometry as THREE.BufferGeometry, n = (g.index ?? g.attributes.position).count / 3;
+    triangles += n * (o instanceof THREE.InstancedMesh ? o.count : 1);
+    box.expandByObject(o, o instanceof THREE.SkinnedMesh);
+    const list = ([] as THREE.Material[]).concat(o.material);
+    const solid = list.some(m => !m.transparent);
+    o.castShadow = solid; o.receiveShadow = solid;
+    for (const m of list) {
+      materials.add(m);
+      for (const t of Object.values(m)) if (t instanceof THREE.Texture) images.set(t.source, Math.max((t.image as ImageBitmap | null)?.width ?? 0, (t.image as ImageBitmap | null)?.height ?? 0));
+    }
+  });
+  if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
+  return { root, box, clips, facts: { triangles: Math.round(triangles), size: box.getSize(new THREE.Vector3()), textures: images.size, largest: Math.max(0, ...images.values()), materials: materials.size, meshes, clips: clips.length } };
+}
+
+function discard({ root }: Loaded) {
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.geometry.dispose();
+    for (const m of ([] as THREE.Material[]).concat(o.userData.final ?? o.material)) {
+      for (const t of Object.values(m)) if (t instanceof THREE.Texture) { t.dispose(); (t.image as Partial<ImageBitmap> | null)?.close?.(); }
+      m.dispose();
+    }
+  });
+}
+
+/** One texture on its own, shown with the numbers it holds. */
+function flat(src: Surface, channel: string): THREE.Material {
+  if (channel === 'wire') return new THREE.MeshBasicMaterial({ color: '#f2f2f2', wireframe: true, toneMapped: false });
+  const map = { color: src.map, normal: src.normalMap, rough: src.roughnessMap, metal: src.metalnessMap, ao: src.aoMap }[channel] ?? null;
+  const plain = { color: 1, normal: 1, rough: src.roughness ?? 1, metal: src.metalness ?? 0, ao: 1 }[channel] ?? 1;
+  const m = new THREE.MeshBasicMaterial({ map, side: src.side, alphaTest: channel === 'color' ? src.alphaTest : 0, vertexColors: channel === 'color' && src.vertexColors, toneMapped: false });
+  if (channel === 'color') { m.color.copy(src.color ?? m.color); m.transparent = src.transparent; m.opacity = src.opacity; return m; }
+  if (!map) { if (channel === 'normal') m.color.setRGB(0.5, 0.5, 1, THREE.SRGBColorSpace); else m.color.setRGB(plain, plain, plain, THREE.SRGBColorSpace); return m; }
+  const pick = { normal: 'c', rough: 'vec3(c.g*k)', metal: 'vec3(c.b*k)', ao: 'vec3(c.r)' }[channel];
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `vec3 c=texture2D(map,vMapUv).rgb; float k=${plain.toFixed(4)}; diffuseColor=vec4(sRGBTransferEOTF(vec4(${pick},1.)).rgb,1.);`);
+  };
+  m.customProgramCacheKey = () => `${channel}${plain.toFixed(4)}`;
+  return m;
+}
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(32, 1, 0.01, 1000);
+  private controls: OrbitControls;
+  private around: Surroundings;
+  private sun = new THREE.DirectionalLight();
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.34 }));
+  private grid = grid();
+  private figure = figure();
+  private kept = new Map<string, Loaded>();
+  private now: Loaded | null = null;
+  private mixer: THREE.AnimationMixer | null = null;
+  private last = performance.now();
+  private ticket = 0;
+  private stale = true;   // something changed since the last frame
+  light = 'studio';
+  channel = 'final';
+  turning = false;
+  playing = false;
+
+  constructor(private canvas: HTMLCanvasElement, private keep = 4) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;   // made to keep the colours of a material as they are
+    this.around = new Surroundings(this.renderer);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 4;
+    this.floor.receiveShadow = true;
+    this.figure.visible = false;
+    this.scene.add(this.sun, this.sun.target, this.floor, this.grid, this.figure);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.autoRotateSpeed = 1.4;
+  }
+
+  get person() { return this.figure.visible; }
+  set person(on: boolean) { this.figure.visible = on; this.stale = true; }
+
+  resize(w: number, h: number, ratio = Math.min(devicePixelRatio, 2)) {
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.stale = true;
+  }
+
+  /** Show a model. `key` changes with its contents. Answers null when another model was asked for meanwhile. */
+  async show(key: string, load: () => Promise<ArrayBuffer>, stay = false): Promise<Facts | null> {
+    const ticket = ++this.ticket;
+    let it = this.kept.get(key);
+    if (!it) {
+      const fresh = await parse(await load());
+      if (ticket !== this.ticket) { discard(fresh); return null; }
+      it = fresh;
+    }
+    this.kept.delete(key);
+    this.kept.set(key, it);
+    if (this.now) this.scene.remove(this.now.root);
+    this.now = it;
+    for (const [k, old] of this.kept) { if (this.kept.size <= this.keep) break; if (old !== it) { this.kept.delete(k); discard(old); } }
+    this.scene.add(it.root);
+    this.mixer = it.clips.length ? new THREE.AnimationMixer(it.root) : null;
+    this.mixer?.clipAction(it.clips[0]).play();
+    this.playing = false;
+    this.setLight(this.light);
+    this.setChannel(this.channel);
+    if (!stay) this.frame();
+    return it.facts;
+  }
+
+  setLight(name: string) {
+    this.stale = true;
+    const l = LIGHTS[name] ?? LIGHTS.studio;
+    this.light = LIGHTS[name] ? name : 'studio';
+    this.scene.background = new THREE.Color(this.channel === 'final' ? l.back : '#4a4a4a');
+    this.scene.environment = this.around.get(this.light);
+    this.scene.environmentIntensity = l.around;
+    this.sun.color.set(l.key);
+    this.sun.intensity = l.power;
+    if (!this.now) return;
+    const { box } = this.now, c = box.getCenter(new THREE.Vector3()), r = Math.max(0.01, box.getSize(new THREE.Vector3()).length() / 2);
+    this.sun.position.copy(c).addScaledVector(new THREE.Vector3(...l.from).normalize(), r * 4);
+    this.sun.target.position.copy(c);
+    Object.assign(this.sun.shadow.camera, { left: -r * 1.6, right: r * 1.6, top: r * 1.6, bottom: -r * 1.6, near: r, far: r * 9 });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.shadow.normalBias = r * 0.006;
+    this.sun.shadow.bias = -0.0003;
+    this.floor.position.set(c.x, box.min.y, c.z);
+    this.floor.scale.setScalar(r * 14);
+    this.grid.position.set(c.x, box.min.y - r * 0.001, c.z);
+    this.grid.scale.setScalar(r * 14);
+    this.grid.material.uniforms.reach.value = r * 5;
+    this.grid.material.uniforms.step_.value = 10 ** Math.max(-3, Math.round(Math.log10(r * 0.8)));
+    this.figure.position.set(box.max.x + 0.5, box.min.y, c.z);
+  }
+
+  setChannel(name: string) {
+    this.stale = true;
+    this.channel = CHANNELS[name] ? name : 'final';
+    this.now?.root.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.userData.final ??= o.material;
+      if (o.material !== o.userData.final) for (const m of ([] as THREE.Material[]).concat(o.material)) m.dispose();
+      const src = o.userData.final as Surface | Surface[];
+      o.material = this.channel === 'final' ? src : Array.isArray(src) ? src.map(m => flat(m, this.channel)) : flat(src, this.channel);
+    });
+    const plain = this.channel !== 'final';
+    this.floor.visible = this.grid.visible = !plain;
+    (this.scene.background as THREE.Color | null)?.set(plain ? '#4a4a4a' : LIGHTS[this.light].back);
+  }
+
+  /** Back to the opening angle, with the whole model in frame. */
+  frame(yaw = 32, pitch = 14) {
+    if (!this.now) return;
+    const c = this.now.box.getCenter(new THREE.Vector3()), s = this.now.facts.size;
+    const a = THREE.MathUtils.degToRad(yaw), e = THREE.MathUtils.degToRad(pitch), t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const wide = Math.cos(a) * s.x + Math.sin(a) * s.z, deep = Math.sin(a) * s.x + Math.cos(a) * s.z, tall = s.y * Math.cos(e) + deep * Math.sin(e);
+    const d = Math.max(0.02, Math.max(tall / 2 / t, wide / 2 / t / this.camera.aspect) * 1.18 + deep * 0.4);
+    this.camera.position.set(c.x + Math.sin(a) * Math.cos(e) * d, c.y + Math.sin(e) * d, c.z + Math.cos(a) * Math.cos(e) * d);
+    this.controls.target.copy(c);
+    this.reach();
+    this.controls.update();
+  }
+  private reach() {
+    const d = Math.max(this.camera.position.distanceTo(this.controls.target), this.now?.facts.size.length() ?? 1);
+    this.camera.near = d / 500; this.camera.far = d * 40;
+    this.camera.updateProjectionMatrix();
+    this.controls.minDistance = d * 0.02; this.controls.maxDistance = d * 8;
+  }
+
+  /** What is on screen, in the form `look` takes back. */
+  shot(): Shot {
+    const list = (v: THREE.Vector3) => v.toArray().map(n => +n.toFixed(4)) as [number, number, number];
+    return { light: this.light, channel: this.channel, camera: list(this.camera.position), target: list(this.controls.target) };
+  }
+  look(s: Shot) {
+    if (this.channel !== s.channel) this.setChannel(s.channel);
+    if (this.light !== s.light) this.setLight(s.light);
+    this.camera.position.fromArray(s.camera);
+    this.controls.target.fromArray(s.target);
+    this.reach();
+    this.controls.update();
+  }
+
+  /** The current view as a JPEG of the given size. */
+  picture(w: number, h: number, quality = 0.9) {
+    const size = this.renderer.getSize(new THREE.Vector2()), ratio = this.renderer.getPixelRatio(), aid = this.figure.visible;
+    this.figure.visible = false;
+    this.resize(w, h, 1);
+    this.renderer.render(this.scene, this.camera);
+    const url = this.canvas.toDataURL('image/jpeg', quality);
+    this.figure.visible = aid;
+    this.resize(size.x, size.y, ratio);
+    this.renderer.render(this.scene, this.camera);
+    return url;
+  }
+
+  render() {
+    const t = performance.now(), dt = Math.min(0.05, (t - this.last) / 1000);
+    this.last = t;
+    if (this.playing) this.mixer?.update(dt);
+    this.controls.autoRotate = this.turning;
+    // Draw only when the picture changes, and leave the graphics card to other programs.
+    if (!this.controls.update(dt) && !this.stale && !this.playing) return;
+    this.stale = false;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Empty the stage. */
+  clear() {
+    this.ticket++;
+    this.now?.root.removeFromParent();
+    this.now = this.mixer = null;
+    this.stale = true;
+  }
+
+  dispose() {
+    this.ticket++;
+    for (const m of this.kept.values()) discard(m);
+    this.kept.clear();
+    this.now = null;
+    this.around.dispose();
+    this.controls.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+}
+
+/** Floor lines that fade out. A step is 1 m, 10 cm, 1 cm… whichever suits the model. */
+function grid() {
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { reach: { value: 5 }, step_: { value: 1 } },
+    vertexShader: 'varying vec2 p; varying vec2 q; void main(){ vec4 w=modelMatrix*vec4(position,1.); p=w.xz; q=w.xz-modelMatrix[3].xz; gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader: `varying vec2 p; varying vec2 q; uniform float reach, step_;
+      float lines(float s){ vec2 g=p/s, w=fwidth(g), a=abs(fract(g-.5)-.5)/w; return (1.-min(min(a.x,a.y),1.))*(1.-smoothstep(.2,.7,max(w.x,w.y))); }
+      void main(){ float a=max(lines(step_)*.22,lines(step_*.1)*.07)*(1.-smoothstep(.25,1.,length(q)/reach)); gl_FragColor=vec4(vec3(0.),a); }`,
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m);
+}
+
+/** A plain figure 1.8 m tall, for scale. */
+function figure() {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#ff5a36', roughness: 0.8 });
+  const add = (geo: THREE.BufferGeometry, x: number, y: number, tilt = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, 0); o.rotation.z = tilt; o.castShadow = true; g.add(o); };
+  add(new THREE.SphereGeometry(0.125, 24, 16), 0, 1.675);
+  add(new THREE.CapsuleGeometry(0.17, 0.36, 8, 20), 0, 1.2);
+  for (const s of [-1, 1]) { add(new THREE.CapsuleGeometry(0.08, 0.68, 6, 14), s * 0.1, 0.42); add(new THREE.CapsuleGeometry(0.055, 0.52, 6, 14), s * 0.25, 1.13, s * 0.1); }
+  return g;
+}

@@ -1,0 +1,24 @@
+// Everything the window can ask of the app. See src-tauri/src/main.rs.
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+
+export interface Model { id: string; title: string; group: string; bytes: number; modified: number }
+export interface Choice { id: string; label: string; on: string; off: string }
+export interface Shot { light: string; channel: string; camera: [number, number, number]; target: [number, number, number] }
+export interface Item { id: string; note: string; choices: Record<string, boolean>; view: Shot | null }
+export interface Status { finals: string[]; listening: boolean; queued: number }
+export interface Folder extends Status { root: string; title: string; choices: Choice[]; models: Model[] }
+
+export const desk = {
+  choose: () => invoke<Folder | null>('choose_folder'),
+  first: () => invoke<Folder | null>('first_folder'),
+  reload: () => invoke<Folder>('reload'),
+  status: () => invoke<Status>('status'),
+  model: (id: string) => invoke<ArrayBuffer>('read_model', { id }),
+  thumb: (id: string) => invoke<string | null>('read_thumb', { id }),
+  keepThumb: (id: string, image: string) => invoke<void>('write_thumb', { id, image }),
+  final: (id: string, on: boolean) => invoke<Status>('set_final', { id, on }),
+  send: (drafts: (Item & { image: string | null })[]) => invoke<Status>('send_review', { drafts }),
+  text: (items: Item[]) => invoke<string>('review_text', { items }),
+  onChange: (then: () => void) => listen('changed', then),
+};

@@ -1,0 +1,269 @@
+import { desk, type Folder, type Model, type Status } from './desk';
+import { Drafts } from './drafts';
+import { LIGHTS } from './lights';
+import { Thumbs } from './thumbs';
+import { CHANNELS, View, type Facts } from './view';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const button = (id: string) => $<HTMLButtonElement>(id);
+const note = $<HTMLTextAreaElement>('note'), search = $<HTMLInputElement>('search');
+const why = (e: unknown) => e instanceof Error ? e.message : String(e);
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, set: Partial<HTMLElementTagNameMap[K]> = {}, ...inside: (Node | string)[]) {
+  const e = document.createElement(tag);
+  Object.assign<object, object>(e, set);
+  e.append(...inside);
+  return e;
+}
+
+const view = new View($<HTMLCanvasElement>('canvas'));
+const pictures = new Map<string, string>();   // thumbnails by model id
+let folder: Folder | null = null, drafts = new Drafts(''), current: Model | null = null, sending = false;
+const key = (m: Model) => `${m.id}|${m.modified}|${m.bytes}`;
+const isFinal = (id: string) => folder?.finals.includes(id) ?? false;
+const ready = () => folder ? drafts.items(folder.models.map(m => m.id).filter(id => !isFinal(id))) : [];
+
+const thumbs = new Thumbs((id, url) => {
+  pictures.set(id, url);
+  $('list').querySelector(`[data-id="${CSS.escape(id)}"] .pic`)?.replaceWith(make('img', { className: 'pic', src: url, alt: '' }));
+});
+
+// ---- list
+
+function drawList() {
+  const list = $('list'), words = search.value.toLowerCase().split(/\s+/).filter(Boolean), at = list.scrollTop;
+  const shown = (folder?.models ?? []).filter(m => words.every(w => `${m.id} ${m.title}`.toLowerCase().includes(w)));
+  list.replaceChildren();
+  let group = '';
+  for (const m of shown) {
+    if (m.group !== group) list.append(make('h3', {}, group = m.group));
+    const url = pictures.get(m.id), fixed = isFinal(m.id);
+    const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic none' });
+    const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title, ...(fixed ? [make('small', {}, 'Final')] : []))));
+    row.dataset.id = m.id;
+    if (!fixed) {
+      const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
+      box.onchange = () => pick(m, box.checked);
+      row.append(make('label', { title: 'Add to the review' }, box));
+    }
+    list.append(row);
+  }
+  if (!shown.length) list.append(make('p', {}, folder?.models.length ? 'Nothing matches.' : 'There are no .glb files in this folder yet. They appear here as soon as they are saved.'));
+  list.scrollTop = at;
+  markRow();
+}
+
+function markRow(follow = false) {
+  for (const row of $('list').querySelectorAll<HTMLElement>('.row')) {
+    const now = row.dataset.id === current?.id;
+    row.classList.toggle('now', now);
+    if (now) row.firstElementChild?.setAttribute('aria-current', 'true'); else row.firstElementChild?.removeAttribute('aria-current');
+    if (now && follow) row.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+// ---- model on screen
+
+const size = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+const length = (n: number) => n >= 1 ? `${n.toFixed(2)} m` : `${(n * 100).toFixed(1)} cm`;
+
+function drawFacts(m: Model, f: Facts | null) {
+  const rows: [string, string][] = f ? [
+    ['Triangles', f.triangles.toLocaleString('en')],
+    ['Width', length(f.size.x)], ['Height', length(f.size.y)], ['Depth', length(f.size.z)],
+    ['Textures', f.textures ? `${f.textures}, up to ${f.largest} px` : 'None'],
+    ['Materials', String(f.materials)], ['Meshes', String(f.meshes)],
+    ...(f.clips ? [['Animations', String(f.clips)] as [string, string]] : []),
+  ] : [];
+  $('facts').replaceChildren(...[...rows, ['File', size(m.bytes)]].flatMap(([k, v]) => [make('dt', {}, k), make('dd', {}, v)]));
+}
+
+async function show(m: Model, stay = false) {
+  current = m;
+  $('title').textContent = m.title;
+  $('file').textContent = m.id;
+  if (!stay) drawFacts(m, null);
+  markRow(true);
+  drawPanel();
+  try {
+    const facts = await view.show(key(m), () => desk.model(m.id), stay);
+    if (!facts) return;
+    drawFacts(m, facts);
+    $('trouble').hidden = true;
+    button('play').hidden = !facts.clips;
+    press('play', false);
+    const saved = drafts.get(m.id).view;
+    if (saved && !stay) { view.look(saved); drawTools(); }
+  } catch (e) {
+    if (current !== m) return;
+    $('trouble').textContent = `${m.title} could not be opened. ${why(e)}`;
+    $('trouble').hidden = false;
+  }
+}
+
+function clearScreen() {
+  current = null;
+  $('title').textContent = 'No model';
+  $('file').textContent = '';
+  $('facts').replaceChildren();
+  view.clear();
+  drawPanel();
+}
+
+// ---- review
+
+function pick(m: Model, on: boolean) {
+  const draft = drafts.get(m.id);
+  drafts.set(m.id, { on, view: draft.view ?? (on && m === current && $('trouble').hidden ? view.shot() : null) });
+  if (m.id === current?.id) drawPanel(); else drawSend();
+  const box = $('list').querySelector<HTMLInputElement>(`[data-id="${CSS.escape(m.id)}"] input`);
+  if (box) box.checked = on;
+}
+
+function drawPanel() {
+  const fixed = !!current && isFinal(current.id), draft = drafts.get(current?.id ?? '');
+  $('write').hidden = !current || fixed;
+  button('final').hidden = !current;
+  button('final').textContent = fixed ? 'Allow changes again' : 'Mark as final';
+  if (note.value !== draft.note) note.value = draft.note;
+  $('choices').replaceChildren(...(folder?.choices ?? []).map(c => {
+    const box = make('input', { type: 'checkbox', checked: draft.choices[c.id] ?? false });
+    box.onchange = () => {
+      if (!current) return;
+      drafts.set(current.id, { choices: { ...drafts.get(current.id).choices, [c.id]: box.checked } });
+      if (box.checked && !drafts.has(current.id)) pick(current, true);
+    };
+    return make('label', {}, box, c.label);
+  }));
+  button('back').disabled = !draft.view;
+  button('pick').textContent = draft.on ? 'Take out of the review' : 'Add to the review';
+  drawSend();
+}
+
+function drawSend() {
+  const n = ready().length;
+  button('go').disabled = button('copy').disabled = !n || sending;
+  button('go').textContent = sending ? 'Sending…' : n ? `Send ${n} ${n === 1 ? 'model' : 'models'}` : 'Nothing to send';
+}
+
+function drawStatus(s: Status) {
+  if (!folder) return;
+  const changed = s.finals.join('\n') !== folder.finals.join('\n');
+  Object.assign(folder, s);
+  const waiting = s.queued ? ` ${s.queued} ${s.queued === 1 ? 'review is' : 'reviews are'} waiting.` : '';
+  $('agent').classList.toggle('on', s.listening);
+  $('agent').textContent = (s.listening ? 'An agent is listening.' : 'No agent is listening. Reviews wait in the folder until one asks.') + waiting;
+  if (changed) { drawList(); drawPanel(); }
+}
+
+/** A picture of every model from its saved view, taken off screen. */
+async function photograph(ids: string[]) {
+  const shots: (string | null)[] = [], lens = new View(document.createElement('canvas'), 1);
+  lens.resize(1280, 800, 1);
+  try {
+    for (const id of ids) {
+      const m = folder!.models.find(x => x.id === id)!, at = drafts.get(id).view;
+      try {
+        lens.setChannel('final');
+        await lens.show(id, () => desk.model(id));
+        if (at) lens.look(at);
+        shots.push(lens.picture(1280, 800));
+      } catch { shots.push(null); console.warn(`No picture of ${m.id}`); }   // a broken file can be reviewed too
+    }
+  } finally { lens.dispose(); }
+  return shots;
+}
+
+async function send() {
+  const items = ready();
+  if (!items.length || sending) return;
+  sending = true;
+  say('');
+  drawSend();
+  try {
+    const shots = await photograph(items.map(i => i.id));
+    drawStatus(await desk.send(items.map((item, i) => ({ ...item, image: shots[i] }))));
+    const undo = drafts.clear();
+    say('Sent. ', make('button', { onclick: () => { undo(); say(''); drawList(); drawPanel(); } }, 'Keep the notes'));
+  } catch (e) { say(`Not sent. ${why(e)}`); }
+  sending = false;
+  drawList();
+  drawPanel();
+}
+
+function say(...what: (Node | string)[]) { $('said').replaceChildren(...what); }
+
+// ---- folder
+
+function enter(f: Folder) {
+  const other = f.root !== folder?.root;
+  folder = f;
+  document.body.classList.remove('empty');
+  $('project').textContent = f.title;
+  $('project').title = f.root;
+  if (other) { drafts = new Drafts(f.root); pictures.clear(); current = null; search.value = ''; say(''); }
+  drawList();
+  drawStatus(f);
+  const now = f.models.find(m => m.id === current?.id);
+  if (!now) { if (f.models[0]) void show(f.models[0]); else clearScreen(); }
+  else if (key(now) !== key(current!)) void show(now, true);
+  else { current = now; drawPanel(); }
+  void thumbs.start(f.models);
+}
+
+async function ask(from: () => Promise<Folder | null>) {
+  try { const f = await from(); if (f) enter(f); $('wrong').textContent = ''; }
+  catch (e) { if (folder) say(why(e)); else $('wrong').textContent = why(e); }
+}
+
+// ---- toolbar
+
+function press(id: string, on: boolean) { button(id).setAttribute('aria-pressed', String(on)); }
+function drawTools() {
+  $<HTMLSelectElement>('light').value = view.light;
+  $<HTMLSelectElement>('channel').value = view.channel;
+}
+$('light').append(...Object.entries(LIGHTS).map(([value, l]) => make('option', { value }, l.name)));
+$('channel').append(...Object.entries(CHANNELS).map(([value, name]) => make('option', { value }, name)));
+$('light').onchange = () => view.setLight($<HTMLSelectElement>('light').value);
+$('channel').onchange = () => view.setChannel($<HTMLSelectElement>('channel').value);
+button('turn').onclick = () => press('turn', view.turning = !view.turning);
+button('play').onclick = () => press('play', view.playing = !view.playing);
+button('person').onclick = () => press('person', view.person = !view.person);
+button('frame').onclick = () => view.frame();
+
+note.oninput = () => {
+  if (!current) return;
+  drafts.set(current.id, { note: note.value });
+  if (note.value.trim() && !drafts.has(current.id)) pick(current, true);
+};
+button('keep').onclick = () => { if (current) { drafts.set(current.id, { view: view.shot() }); pick(current, true); } };
+button('back').onclick = () => { const v = current && drafts.get(current.id).view; if (v) { view.look(v); drawTools(); } };
+button('pick').onclick = () => { if (current) pick(current, !drafts.has(current.id)); };
+button('final').onclick = async () => {
+  if (!current) return;
+  try { drawStatus(await desk.final(current.id, !isFinal(current.id))); } catch (e) { say(why(e)); }
+};
+button('go').onclick = () => void send();
+button('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(await desk.text(ready())); say('Copied.'); } catch (e) { say(`Not copied. ${why(e)}`); }
+};
+button('open').onclick = button('start').onclick = () => void ask(desk.choose);
+search.oninput = drawList;
+
+addEventListener('keydown', e => {
+  if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'f') view.frame();
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const rows = [...$('list').querySelectorAll<HTMLElement>('.row')], at = rows.findIndex(r => r.dataset.id === current?.id);
+  const m = folder?.models.find(x => x.id === rows[at + (e.key === 'ArrowDown' ? 1 : -1)]?.dataset.id);
+  if (m) void show(m);
+});
+
+new ResizeObserver(([{ contentRect: r }]) => { if (r.width && r.height) view.resize(r.width, r.height); }).observe($('canvas').parentElement!);
+(function loop() { view.render(); requestAnimationFrame(loop); })();
+
+void desk.onChange(() => { if (folder) void ask(desk.reload); });
+setInterval(() => { if (folder && !document.hidden) desk.status().then(drawStatus, () => {}); }, 1500);
+void ask(desk.first);
