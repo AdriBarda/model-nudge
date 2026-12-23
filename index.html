@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asset Review</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body class="empty">
+  <aside id="shelf" aria-label="Models">
+    <header>
+      <h1 id="project">Asset Review</h1>
+      <button id="open" title="Open another folder">Open…</button>
+    </header>
+    <input id="search" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" spellcheck="false">
+    <div id="list"></div>
+  </aside>
+
+  <main>
+    <canvas id="canvas" aria-label="3D view of the model"></canvas>
+    <p id="trouble" role="alert" hidden></p>
+    <div id="tools" role="toolbar" aria-label="View">
+      <label>Light <select id="light"></select></label>
+      <label>Channel <select id="channel"></select></label>
+      <button id="turn" aria-pressed="false">Turn</button>
+      <button id="play" aria-pressed="false" hidden>Animate</button>
+      <button id="person" aria-pressed="false" title="A figure 1.8 m tall">Scale</button>
+      <button id="frame" title="Show the whole model (F)">Frame</button>
+    </div>
+  </main>
+
+  <aside id="panel" aria-label="Review">
+    <section id="about">
+      <h2 id="title"></h2>
+      <p id="file"></p>
+      <dl id="facts"></dl>
+      <button id="final"></button>
+    </section>
+    <section id="write">
+      <label for="note">What should change?</label>
+      <textarea id="note" rows="6" maxlength="4000" placeholder="Leave it empty to ask for ideas"></textarea>
+      <div id="choices"></div>
+      <div id="angle">
+        <button id="keep">Use this view</button>
+        <button id="back">Go to saved view</button>
+      </div>
+      <button id="pick"></button>
+    </section>
+    <section id="send">
+      <p id="agent"></p>
+      <button id="go"></button>
+      <button id="copy">Copy as text</button>
+      <p id="said" role="status"></p>
+    </section>
+  </aside>
+
+  <div id="welcome">
+    <h2>Review a folder of 3D models</h2>
+    <p>Pick a folder with <code>.glb</code> files. Notes stay on this computer.</p>
+    <button id="start">Open folder…</button>
+    <p id="wrong" role="alert"></p>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

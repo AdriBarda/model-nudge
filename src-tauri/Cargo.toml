@@ -1,0 +1,17 @@
+[package]
+name = "asset-review-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+asset-review-core.workspace = true
+base64 = "0.22"
+notify = "8"
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"

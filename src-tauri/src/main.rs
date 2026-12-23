@@ -1,0 +1,201 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+//! The window gets these commands and nothing else: no file access, no shell, no network.
+//! It never names a folder either. The user picks one in the system dialog.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+
+use asset_review_core::{Choice, Item, Model, Project};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+struct Open {
+    project: Project,
+    _watcher: Option<RecommendedWatcher>,
+}
+
+#[derive(Default)]
+struct Desk(Mutex<Option<Open>>);
+
+type Answer<T> = Result<T, String>;
+
+fn say(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+impl Desk {
+    fn lock(&self) -> MutexGuard<'_, Option<Open>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn project(&self) -> Answer<Project> {
+        self.lock().as_ref().map(|o| o.project.clone()).ok_or_else(|| "Open a folder first".into())
+    }
+}
+
+#[derive(Serialize)]
+struct Folder {
+    root: PathBuf,
+    title: String,
+    choices: Vec<Choice>,
+    models: Vec<Model>,
+    #[serde(flatten)]
+    status: Status,
+}
+
+#[derive(Serialize)]
+struct Status {
+    finals: Vec<String>,
+    listening: bool,
+    queued: usize,
+}
+
+fn status_of(p: &Project) -> Answer<Status> {
+    Ok(Status { finals: p.finals().map_err(say)?.into_iter().collect(), listening: p.listening(), queued: p.queued().map_err(say)? })
+}
+
+fn describe(p: &Project) -> Answer<Folder> {
+    Ok(Folder { root: p.root().into(), title: p.title(), choices: p.settings.choices.clone(), models: p.models().map_err(say)?, status: status_of(p)? })
+}
+
+/// Tell the window when models or settings change on disk, once things calm down.
+fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
+    let (send, changes) = std::sync::mpsc::channel::<()>();
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        let Ok(event) = event else { return };
+        let ours = |p: &PathBuf| {
+            let hidden = p.components().any(|c| c.as_os_str() == ".asset-review");
+            !hidden && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("glb") || x == "json")
+        };
+        if !event.kind.is_access() && event.paths.iter().any(ours) {
+            let _ = send.send(());
+        }
+    })
+    .ok()?;
+    watcher.watch(project.root(), RecursiveMode::Recursive).ok()?;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        while changes.recv().is_ok() {
+            while changes.recv_timeout(Duration::from_millis(500)).is_ok() {}
+            let _ = app.emit("changed", ());
+        }
+    });
+    Some(watcher)
+}
+
+fn memory(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("last-folder.txt"))
+}
+
+fn open(app: &AppHandle, folder: &Path) -> Answer<Folder> {
+    let project = Project::open(folder).map_err(say)?;
+    let answer = describe(&project)?;
+    if let Some(file) = memory(app) {
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, project.root().to_string_lossy().as_bytes()); // only a convenience
+    }
+    let watcher = watch(app, &project);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_title(&format!("{} · Asset Review", project.title()));
+    }
+    *app.state::<Desk>().lock() = Some(Open { project, _watcher: watcher });
+    Ok(answer)
+}
+
+#[tauri::command]
+async fn choose_folder(app: AppHandle) -> Answer<Option<Folder>> {
+    let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
+    open(&app, &picked.into_path().map_err(say)?).map(Some)
+}
+
+/// The folder given on the command line, or the one from last time.
+#[tauri::command]
+async fn first_folder(app: AppHandle) -> Answer<Option<Folder>> {
+    if app.state::<Desk>().lock().is_some() {
+        return reload(app.state()).map(Some); // the window was reloaded
+    }
+    if let Some(given) = std::env::args_os().nth(1) {
+        return open(&app, Path::new(&given)).map(Some);
+    }
+    let last = memory(&app).and_then(|f| std::fs::read_to_string(f).ok()).map(PathBuf::from).filter(|p| p.is_dir());
+    last.map_or(Ok(None), |p| open(&app, &p).map(Some))
+}
+
+/// Read settings and models again.
+#[tauri::command(async)]
+fn reload(desk: State<Desk>) -> Answer<Folder> {
+    let fresh = Project::open(desk.project()?.root()).map_err(say)?;
+    let answer = describe(&fresh)?;
+    if let Some(open) = desk.lock().as_mut() {
+        open.project = fresh;
+    }
+    Ok(answer)
+}
+
+#[tauri::command(async)]
+fn status(desk: State<Desk>) -> Answer<Status> {
+    status_of(&desk.project()?)
+}
+
+#[tauri::command(async)]
+fn read_model(desk: State<Desk>, id: String) -> Answer<Response> {
+    let path = desk.project()?.model_path(&id).map_err(say)?;
+    std::fs::read(&path).map(Response::new).map_err(|e| format!("{id}: {e}"))
+}
+
+#[tauri::command(async)]
+fn read_thumb(desk: State<Desk>, id: String) -> Answer<Option<String>> {
+    let p = desk.project()?;
+    Ok(p.read_thumb(&p.model(&id).map_err(say)?).map(|d| format!("data:image/jpeg;base64,{}", STANDARD.encode(d))))
+}
+
+fn picture(url: &str) -> Answer<Vec<u8>> {
+    let data = url.strip_prefix("data:image/jpeg;base64,").ok_or("Not a JPEG")?;
+    STANDARD.decode(data).map_err(say)
+}
+
+#[tauri::command(async)]
+fn write_thumb(desk: State<Desk>, id: String, image: String) -> Answer<()> {
+    let p = desk.project()?;
+    p.write_thumb(&p.model(&id).map_err(say)?, &picture(&image)?).map_err(say)
+}
+
+#[tauri::command(async)]
+fn set_final(desk: State<Desk>, id: String, on: bool) -> Answer<Status> {
+    let p = desk.project()?;
+    p.set_final(&id, on).map_err(say)?;
+    status_of(&p)
+}
+
+#[derive(Deserialize)]
+struct Draft {
+    #[serde(flatten)]
+    item: Item,
+    image: Option<String>,
+}
+
+#[tauri::command(async)]
+fn send_review(desk: State<Desk>, drafts: Vec<Draft>) -> Answer<Status> {
+    let p = desk.project()?;
+    let pictures = drafts.iter().map(|d| d.image.as_deref().map(picture).transpose()).collect::<Answer<Vec<_>>>()?;
+    p.send(drafts.into_iter().map(|d| d.item).collect(), pictures).map_err(say)?;
+    status_of(&p)
+}
+
+#[tauri::command(async)]
+fn review_text(desk: State<Desk>, items: Vec<Item>) -> Answer<String> {
+    Ok(desk.project()?.text(&items))
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Desk::default())
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text])
+        .run(tauri::generate_context!())
+        .expect("the window could not be opened");
+}
