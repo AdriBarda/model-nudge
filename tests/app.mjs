@@ -1,5 +1,5 @@
 // Drives the real window on Windows, where WebView2 can be reached by a debugger.
-// Build first: npm run build && cargo build --release -p asset-review-cli. Then: npm run test:app [folder for pictures]
+// Build first: npm run build. Then: npm run test:app [folder for pictures]
 import { spawn, execFile } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile, mkdir, copyFile, stat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -77,7 +77,7 @@ try {
     window.sizes = window.blanks = 0;
     new ResizeObserver(() => { const g = document.getElementById('canvas').getContext('webgl2'), p = new Uint8Array(4); g.readPixels(3, 3, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); window.sizes++; if (!p[3]) window.blanks++; }).observe(document.querySelector('main'));
   });
-  for (const [width, height] of [[2560, 1440], [1000, 700], [1920, 1080], [1300, 860]]) {
+  for (const [width, height] of [[2560, 1440], [1000, 700], [1920, 1080], [900, 600], [1300, 860]]) {
     await page.setViewport({ width, height }); await sleep(250);
     const [main, send] = await page.evaluate(() => ['main', '#go'].map(s => document.querySelector(s).getBoundingClientRect().bottom));
     ok(`the 3D view fits in ${width} x ${height}`, main === height - 8 && send < height, [main, send]);
@@ -103,10 +103,27 @@ try {
   await sleep(1200); part = await share(() => sleep(400)); ok('nothing is drawn at rest', part === 0, part);
   await page.click('#frame');
 
+  // Floors. The system dialog is out of reach, so the choices are written down as the app would do it.
+  const planks = join(work, 'floors/planks_color.jpg'), list = join(work, '.asset-review/floors.json');
+  await writeFile(list, JSON.stringify([{ file: 'floors/planks_color.jpg', size: 0.8 }, { file: join(work, 'props/oak_crate.glb'), size: 2 }]));
+  await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(300);
+  const [first, second] = await page.$$eval('#floor option', all => all.filter(o => o.value.length > 1).map(o => [o.value, o.textContent]));
+  ok('floors are named after their files', first?.[1] === 'Planks' && second?.[1] === 'Oak crate', [first, second]);
+  const grid = await pixels(); await page.select('#floor', first[0]); await sleep(700); const wood = await pixels(); await look('7-floor');
+  ok('a picture covers the floor', differ(grid, wood) > 5, differ(grid, wood));
+  await page.click('#size', { count: 3 }); await page.type('#size', '3'); await sleep(300);
+  ok('its size can be changed', differ(wood, await pixels()) > 1 && JSON.parse(await readFile(list, 'utf8'))[0].size === 3);
+  await page.select('#floor', second[0]); await sleep(500); ok('a model can be the floor', differ(wood, await pixels()) > 5 && await page.$eval('#tile', e => e.hidden)); await look('7-floor-model');
+  await page.select('#floor', first[0]); await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(700);
+  ok('the floor is remembered', await page.$eval('#floor', e => e.value) === first[0] && differ(grid, await pixels()) > 5);
+  await page.select('#floor', '-'); ok('and can be forgotten', await until(async () => await page.$eval('#floor', e => e.value) === '' && JSON.parse(await readFile(list, 'utf8')).length === 1));
+  ok('without touching the file', (await stat(planks)).size > 1000);
+
   // Final
   await page.click('[data-id="props/oak_crate.glb"] button'); await shown();
   await page.click('#final');
   ok('a final model is locked', await until(async () => await page.$eval('#write', e => e.hidden) && !(await page.$('[data-id="props/oak_crate.glb"] input'))));
+  ok('with a padlock in the list', !!(await page.$('[data-id="props/oak_crate.glb"] .lock')));
   ok('and written down', JSON.parse(await readFile(join(work, '.asset-review/final.json'), 'utf8'))[0] === 'props/oak_crate.glb');
   ok('the command lists it', (await run('final', work)).text === 'props/oak_crate.glb\n');
 
@@ -123,6 +140,9 @@ try {
   ok('the saved view comes back', differ(framed, await pixels()) > 1 && await page.$eval('#channel', e => e.value) === 'normal');
   ok('counts what will be sent', await text('#go') === 'Send 2 models', await text('#go'));
   ok('says that nobody listens', /No agent/.test(await text('#agent')));
+  const guide = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('agent_guide'));
+  ok('tells how to connect an agent', guide.includes(`"${cli}" next "`) && guide.includes('Shop models'), guide);
+  ok('and offers to copy it', await page.$eval('#invite', e => !e.hidden));
   const agent = run('next', work);
   ok('shows the agent', await until(async () => /is listening/.test(await text('#agent')) && !/No agent/.test(await text('#agent'))));
   await page.click('#go');
@@ -177,7 +197,7 @@ try {
 
   // Next start
   page = await open();
-  await page.waitForSelector('.row'); ok('remembers the folder', await text('#project') === 'Shop models');
+  await page.waitForSelector('.row'); ok('remembers the folder', await text('#project') === 'Shop models'); ok('and what is final', !!(await page.$('[data-id="props/oak_crate.glb"] .lock')));
   await close();
   await rm(work, { recursive: true }); page = await open();
   ok('welcomes when the folder is gone', await until(async () => page.$eval('body', b => b.className === 'empty')));

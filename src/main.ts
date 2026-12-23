@@ -1,4 +1,4 @@
-import { desk, type Folder, type Model, type Status } from './desk';
+import { desk, type Floors, type Folder, type Model, type Status } from './desk';
 import { Drafts } from './drafts';
 import { LIGHTS } from './lights';
 import { theme, type Theme } from './theme';
@@ -44,13 +44,14 @@ function drawList() {
     if (m.group !== group) list.append(make('h3', {}, group = m.group));
     const url = pictures.get(m.id), fixed = isFinal(m.id);
     const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
-    const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title, ...(fixed ? [make('small', {}, 'Final')] : []))));
+    const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title)));
     row.dataset.id = m.id;
     if (!fixed) {
       const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
       box.onchange = () => pick(m, box.checked);
       row.append(make('label', { title: 'Add to the review' }, box));
     }
+    else row.append(make('i', { className: 'lock', role: 'img', title: 'Final', ariaLabel: 'Final' }));
     list.append(row);
   }
   if (!shown.length) list.append(make('p', {}, folder?.models.length ? 'Nothing matches.' : 'There are no .glb files in this folder yet. They appear here as soon as they are saved.'));
@@ -162,6 +163,7 @@ function drawStatus(s: Status) {
   const waiting = s.queued ? ` ${s.queued} ${s.queued === 1 ? 'review is' : 'reviews are'} waiting.` : '';
   $('agent').classList.toggle('on', s.listening);
   $('agent').textContent = (s.listening ? 'An agent is listening.' : 'No agent is listening. Reviews wait in the folder until one asks.') + waiting;
+  button('invite').hidden = s.listening;
   if (changed) { drawList(); drawPanel(); }
 }
 
@@ -170,6 +172,7 @@ async function photograph(ids: string[]) {
   const shots: (string | null)[] = [], lens = await View.open(document.createElement('canvas'), 'review', 1);
   lens.resize(1280, 800, 1);
   try {
+    await lens.setFloor(floor(), desk.floor).catch(() => {});   // the agent sees the same ground
     for (const id of ids) {
       const m = folder!.models.find(x => x.id === id)!, at = drafts.get(id).view;
       try {
@@ -213,6 +216,7 @@ function enter(f: Folder) {
   if (other) { drafts = new Drafts(f.root); pictures.clear(); current = null; search.value = ''; say(''); }
   drawList();
   drawStatus(f);
+  if (other) void lay(floor()?.id ?? null); else drawFloor();
   const now = f.models.find(m => m.id === current?.id);
   if (!now) { if (f.models[0]) void show(f.models[0]); else clearScreen(); }
   else if (key(now) !== key(current!)) void show(now, true);
@@ -224,6 +228,56 @@ async function ask(from: () => Promise<Folder | null>) {
   try { const f = await from(); if (f) enter(f); $('wrong').textContent = ''; }
   catch (e) { if (folder) say(why(e)); else $('wrong').textContent = why(e); }
 }
+
+// ---- floor
+
+const underfoot = $<HTMLSelectElement>('floor'), span = $<HTMLInputElement>('size');
+const floor = () => folder?.floors.find(f => f.id === localStorage.getItem(`floor:${folder!.root}`)) ?? null;
+
+function drawFloor() {
+  const now = floor();
+  underfoot.replaceChildren(
+    make('option', { value: '' }, 'Grid'), ...(folder?.floors ?? []).map(f => make('option', { value: f.id }, f.title)),
+    make('hr'), make('option', { value: '+' }, 'Choose a file…'), ...(now ? [make('option', { value: '-' }, `Forget ${now.title}`)] : []));
+  underfoot.value = now?.id ?? '';
+  $('tile').hidden = !now || now.parts[0] === 'model';
+  if (now && document.activeElement !== span) span.value = String(now.size);
+}
+
+async function lay(id: string | null) {
+  if (!folder) return;
+  localStorage.setItem(`floor:${folder.root}`, id ?? '');
+  drawFloor();
+  try { await view.setFloor(floor(), desk.floor); }
+  catch (e) {
+    say(`${floor()?.title} could not be used as a floor. ${why(e)}`);
+    localStorage.removeItem(`floor:${folder.root}`);
+    drawFloor();
+    await view.setFloor(null, desk.floor);
+  }
+}
+
+async function floors(from: Promise<Floors | null>) {
+  try {
+    const answer = await from;
+    if (answer && folder) { folder.floors = answer.floors; await lay(answer.chosen); } else drawFloor();
+  } catch (e) { say(why(e)); drawFloor(); }
+}
+
+underfoot.onchange = () => {
+  const now = floor();
+  if (underfoot.value === '+') void floors(desk.chooseFloor());
+  else if (underfoot.value === '-') { if (now) void floors(desk.removeFloor(now.id)); }
+  else void lay(underfoot.value || null);
+};
+span.oninput = () => {
+  const now = floor(), size = span.valueAsNumber;
+  if (!now || !(size >= 0.01 && size <= 1000)) return;
+  now.size = size;
+  view.repeatFloor(size);
+  void desk.sizeFloor(now.id, size).catch(e => say(why(e)));
+};
+span.onblur = drawFloor;
 
 // ---- toolbar
 
@@ -262,6 +316,9 @@ for (const box of document.querySelectorAll<HTMLInputElement>('#theme input')) {
   box.onchange = () => theme.set(box.value as Theme);
 }
 theme.onChange(() => view.setPaper(theme.shown));
+button('invite').onclick = async () => {
+  try { await navigator.clipboard.writeText(await desk.guide()); say('Copied. Paste it into the chat with your coding agent.'); } catch (e) { say(`Not copied. ${why(e)}`); }
+};
 button('open').onclick = button('start').onclick = () => void ask(desk.choose);
 search.oninput = drawList;
 

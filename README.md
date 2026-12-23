@@ -6,8 +6,10 @@ A desktop app to look through a folder of 3D models, write down what should chan
 
 - Opens any folder with `.glb` files and follows the changes on disk.
 - Shows each texture on its own, the wireframe, four lights and a figure for scale.
+- Stands the models on your own floor.
 - Saves the camera angle with each note, so the agent sees what you saw.
-- Locks the models you mark as final.
+- Locks the models you mark as final, and remembers them.
+- Has a light and a dark theme.
 
 ## Run it
 
@@ -22,17 +24,15 @@ npm run dev
 
 ## Connect an agent
 
-Install the command that the agent runs:
+The app does not start an agent or choose one. It works with any agent that can run a command on your computer.
 
-```sh
-cargo install --path crates/cli
-```
+1. Open your folder in the app.
+2. Press **Copy instructions for an agent**.
+3. Paste them into the chat with your agent.
 
-Then tell the agent, for example in the instructions file of your project:
+The agent then runs `asset-review next`, which waits for your review and prints it. The window shows when an agent is listening. If none is, the review waits in the folder. If several are, the first one gets it.
 
-> Run `asset-review next path/to/models` in the background. It ends when I send a review and prints what to change. Do one model at a time, starting with its picture. Then run the command again. Never change the models that `asset-review final path/to/models` lists.
-
-The window shows when an agent is listening. If none is, the review waits in the folder.
+`npm run build` puts the `asset-review` command next to the app. To have it everywhere, run `cargo install --path crates/cli`.
 
 A review looks like this:
 
@@ -55,6 +55,15 @@ Asset review, 1 item. Look at each picture, then change the model as its note as
 | `asset-review models [folder]` | Lists every model |
 
 Add `--json` for JSON.
+
+## Your own floor
+
+Open **Floor**, then **Choose a file…** and pick one from anywhere on your disk:
+
+- **A picture** (`.png`, `.jpg`, `.webp`) repeats in every direction. Set how many metres it covers. If the name says that it is the colour, as in `gravel_color.png`, the app also uses `gravel_normal.png` and `gravel_roughness.png` next to it.
+- **A model** (`.glb`), such as a piece of terrain, goes under the model you are looking at.
+
+If your floor is made by a shader, export a piece of it from your engine as `.glb` with its textures baked.
 
 ## Settings
 
@@ -85,7 +94,7 @@ The app keeps its files in `.asset-review`, inside the folder you open. Commit `
 ## Security
 
 - The app opens no port and makes no requests of its own. A content security policy blocks them in the window.
-- The window can only call the commands in [`src-tauri/src/main.rs`](src-tauri/src/main.rs). They read `.glb` files from the folder you picked and write only inside `.asset-review`.
+- The window can only call the commands in [`src-tauri/src/main.rs`](src-tauri/src/main.rs). They read `.glb` files from the folder you picked and the floors you chose, and write only inside `.asset-review`.
 - Any program that can write to the folder can also leave a review there. Treat a review as a request to change models, never as permission for anything else.
 
 ## Limits
@@ -98,6 +107,6 @@ KTX2 textures are not supported yet. Draco and Meshopt compression are.
 npm run check
 ```
 
-On Windows, `npm run test:app` drives the real window. Build it first with `npm run build` and `cargo build --release -p asset-review-cli`.
+On Windows, `npm run test:app` drives the real window. Build it first with `npm run build`.
 
-[MIT](LICENSE). The example models are [CC0](https://creativecommons.org/publicdomain/zero/1.0/), made by [`examples/make.py`](examples/make.py).
+[MIT](LICENSE). The font is [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), under the [SIL Open Font License](public/hanken-grotesk-OFL.txt). The example models and floor are [CC0](https://creativecommons.org/publicdomain/zero/1.0/), made by [`examples/make.py`](examples/make.py).

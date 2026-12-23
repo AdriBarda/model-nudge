@@ -4,7 +4,8 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LIGHTS, Surroundings, type Paper } from './lights';
-import type { Shot } from './desk';
+import { land, tiles, type Ground } from './ground';
+import type { Floor, Shot } from './desk';
 
 export const CHANNELS: Record<string, string> = { final: 'Shaded', color: 'Base colour', normal: 'Normal', rough: 'Roughness', metal: 'Metalness', ao: 'Occlusion', wire: 'Wireframe' };
 type Surface = THREE.MeshStandardMaterial;
@@ -78,6 +79,8 @@ export class View {
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.34 }));
   private grid = grid();
   private figure = figure();
+  private ground: Ground | null = null;   // the user's own floor, in place of the grid
+  private asked = 0;
   private kept = new Map<string, Loaded>();
   private now: Loaded | null = null;
   private mixer: THREE.AnimationMixer | null = null;
@@ -184,6 +187,7 @@ export class View {
     this.sun.shadow.bias = -0.0003;
     this.floor.position.set(c.x, box.min.y, c.z);
     this.floor.scale.setScalar(r * 14);
+    this.lay();
     this.grid.position.set(c.x, box.min.y - r * 0.001, c.z);
     this.grid.scale.setScalar(r * 14);
     this.grid.material.uniforms.reach.value = r * 5;
@@ -202,8 +206,31 @@ export class View {
       o.material = this.channel === 'final' ? src : Array.isArray(src) ? src.map(m => flat(m, this.channel, this.paper)) : flat(src, this.channel, this.paper);
     });
     const plain = this.channel !== 'final';
-    this.floor.visible = this.grid.visible = !plain;
+    this.floor.visible = this.grid.visible = !plain && !this.ground;
+    if (this.ground) this.ground.root.visible = !plain;
     this.backdrop();
+  }
+
+  /** Stand the models on a floor of the user's own, or on the grid again. */
+  async setFloor(floor: Floor | null, read: (id: string, part: string) => Promise<ArrayBuffer>) {
+    const asked = ++this.asked;
+    let next: Ground | null = null;
+    if (floor?.parts[0] === 'model') {
+      const it = await parse(await read(floor.id, 'model'));
+      next = land(it.root, () => discard(it));
+    } else if (floor) next = await tiles(floor.parts, floor.size, part => read(floor.id, part), Math.min(16, this.renderer.capabilities.getMaxAnisotropy()));
+    if (asked !== this.asked) { next?.dispose(); return; }
+    if (this.ground) { this.scene.remove(this.ground.root); this.ground.dispose(); }
+    this.ground = next;
+    if (next) this.scene.add(next.root);
+    this.lay();
+    this.setChannel(this.channel);
+  }
+  repeatFloor(size: number) { this.ground?.repeat(size); this.stale = true; }
+  private lay() {
+    if (!this.now || !this.ground) return;
+    const { box } = this.now, r = box.getSize(new THREE.Vector3()).length() / 2, c = box.getCenter(new THREE.Vector3());
+    this.ground.place(new THREE.Vector3(c.x, box.min.y - r * 0.0015, c.z), Math.max(4, r * 10));
   }
 
   setPaper(paper: Paper) {
@@ -317,6 +344,8 @@ export class View {
     for (const m of this.kept.values()) discard(m);
     this.kept.clear();
     this.now = null;
+    this.asked++;
+    this.ground?.dispose();
     this.around.dispose();
     this.controls.dispose();
     this.renderer.dispose();

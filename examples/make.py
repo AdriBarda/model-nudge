@@ -1,4 +1,4 @@
-"""Builds the example models: blender -b --factory-startup -P examples/make.py
+"""Builds the example models and floor: blender -b --factory-startup -P examples/make.py
 
 They need Blender 5, are made from nothing but this script and are free for any use (CC0).
 """
@@ -216,7 +216,30 @@ def lamp():
     save("furniture/desk_lamp")
 
 
+def planks():
+    """A floor to stand the models on: four boards to the picture, which repeats in every direction."""
+    y, x = np.meshgrid(np.arange(SIZE) / SIZE, np.arange(SIZE) / SIZE, indexing="ij")
+    row = (x * 4).astype(int)
+    ends = (y + np.array([0, 0.45, 0.2, 0.7])[row]) % 1
+    shift = np.array([0, 130, 290, 410])[row]
+    lines, broad = noise(96, 2, 11) * 0.6 + noise(150, 3, 12) * 0.4, noise(12, 2, 13)
+    rows, columns = np.indices((SIZE, SIZE))
+    grain = (lines * 0.65 + broad * 0.35)[(rows + shift) % SIZE, columns]
+    gap = np.minimum(np.abs((x * 4) % 1 - 0.5) * -2 + 1, 1) * 128 / 2
+    seam = np.clip(np.minimum(gap, np.minimum(ends, 1 - ends) * SIZE) / 2.5, 0, 1)
+    tone = np.array([0.9, 1.06, 0.97, 1.12])[row]
+    colour = (np.array((0.30, 0.21, 0.14)) * (1 - grain[..., None]) + np.array((0.62, 0.48, 0.34)) * grain[..., None]) * tone[..., None]
+    parts = {"color": colour * (0.25 + 0.75 * seam[..., None]), "normal": relief(grain * 0.35 + seam * 0.9, 1.4), "rough": np.dstack([0.75 - 0.2 * grain + 0.2 * (1 - seam)] * 3)}
+    (OUT / "floors").mkdir(exist_ok=True)
+    bpy.context.scene.render.image_settings.quality = 88
+    for name, pixels in parts.items():
+        img = picture(name, pixels, True)
+        img.filepath_raw, img.file_format = str(OUT / "floors" / f"planks_{name}.jpg"), "JPEG"
+        img.save()
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
+planks()
 crate()
 stool()
 lamp()

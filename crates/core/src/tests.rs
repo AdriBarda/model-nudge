@@ -173,3 +173,39 @@ fn thumbnails_follow_the_model() {
     f.put("a.glb", "22");
     assert!(p.read_thumb(&p.models().unwrap()[0]).is_none());
 }
+
+#[test]
+fn floors_come_from_anywhere_with_their_textures() {
+    let (f, game) = (Folder::new(), Folder::new());
+    f.put("a.glb", "").put("ground.glb", "mesh");
+    game.put("gravel_02_diff_2k.jpg", "c").put("gravel_02_nor_gl_2k.jpg", "n").put("gravel_02_rough_2k.png", "r").put("gravel_02_disp_2k.png", "h").put("Redwood_Color.png", "c").put("Redwood_NormalGL.png", "n").put("plain.webp", "c").put("notes.txt", "");
+    let p = f.open();
+    assert!(p.floors().unwrap().is_empty());
+    let gravel = p.add_floor(&game.0.join("gravel_02_diff_2k.jpg")).unwrap();
+    p.add_floor(&game.0.join("Redwood_Color.png")).unwrap();
+    p.add_floor(&game.0.join("plain.webp")).unwrap();
+    p.add_floor(&game.0.join("plain.webp")).unwrap();
+    let mesh = p.add_floor(&f.0.join("ground.glb")).unwrap();
+    assert!(p.add_floor(&game.0.join("notes.txt")).is_err() && p.add_floor(&game.0.join("gone.png")).is_err());
+    let all = p.floors().unwrap();
+    assert_eq!(all.iter().map(|x| x.parts.join(" ")).collect::<Vec<_>>(), ["color normal rough", "color normal", "color", "model"]);
+    assert_eq!((all[0].title.as_str(), all[0].size), ("Gravel 02 2k", 2.0));
+    assert_eq!(p.read_floor(&gravel, "normal").unwrap(), b"n");
+    assert_eq!(p.read_floor(&gravel, "rough").unwrap(), b"r");
+    assert_eq!(p.read_floor(&mesh, "model").unwrap(), b"mesh");
+    assert!(p.read_floor(&gravel, "height").is_err() && p.read_floor("../plain.webp", "color").is_err());
+    p.size_floor(&gravel, 0.5).unwrap();
+    assert!(p.size_floor(&gravel, 0.0).is_err() && p.size_floor(&gravel, f64::NAN).is_err());
+    assert_eq!(p.floors().unwrap()[0].size, 0.5);
+    p.remove_floor(&mesh).unwrap();
+    fs::remove_file(game.0.join("plain.webp")).unwrap();
+    assert_eq!(p.floors().unwrap().len(), 2);
+    assert!(game.0.join("gravel_02_diff_2k.jpg").is_file());
+}
+
+#[test]
+fn the_guide_names_the_command_and_the_folder() {
+    let f = Folder::new();
+    let (p, g) = (f.open(), f.open().guide("asset-review"));
+    assert!(g.contains(&format!("asset-review next \"{}\"", p.root().display())) && g.contains(&format!("asset-review final \"{}\"", p.root().display())), "{g}");
+}

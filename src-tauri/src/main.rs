@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use asset_review_core::{Choice, Item, Model, Project};
+use asset_review_core::{Choice, Floor, Item, Model, Project, PICTURES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,7 @@ struct Folder {
     title: String,
     choices: Vec<Choice>,
     models: Vec<Model>,
+    floors: Vec<Floor>,
     #[serde(flatten)]
     status: Status,
 }
@@ -63,7 +64,7 @@ fn status_of(p: &Project) -> Answer<Status> {
 }
 
 fn describe(p: &Project) -> Answer<Folder> {
-    Ok(Folder { root: p.root().into(), title: p.title(), choices: p.settings.choices.clone(), models: p.models().map_err(say)?, status: status_of(p)? })
+    Ok(Folder { root: p.root().into(), title: p.title(), choices: p.settings.choices.clone(), models: p.models().map_err(say)?, floors: p.floors().map_err(say)?, status: status_of(p)? })
 }
 
 /// Tell the window when models or settings change on disk, once things calm down.
@@ -197,6 +198,46 @@ fn review_text(desk: State<Desk>, items: Vec<Item>) -> Answer<String> {
     Ok(desk.project()?.text(&items))
 }
 
+/// What to tell an agent, with the command that was built next to this program if there is one.
+#[tauri::command(async)]
+fn agent_guide(desk: State<Desk>) -> Answer<String> {
+    let beside = std::env::current_exe().ok().map(|me| me.with_file_name(format!("asset-review{}", std::env::consts::EXE_SUFFIX))).filter(|p| p.is_file());
+    Ok(desk.project()?.guide(&beside.map_or("asset-review".into(), |p| format!("\"{}\"", p.display()))))
+}
+
+#[derive(Serialize)]
+struct Floors {
+    floors: Vec<Floor>,
+    chosen: Option<String>,
+}
+
+/// The user picks a picture or a model, wherever it is.
+#[tauri::command]
+async fn choose_floor(app: AppHandle) -> Answer<Option<Floors>> {
+    let p = app.state::<Desk>().project()?;
+    let kinds: Vec<_> = PICTURES.into_iter().chain(["glb"]).collect();
+    let Some(picked) = app.dialog().file().add_filter("Pictures and models", &kinds).blocking_pick_file() else { return Ok(None) };
+    let id = p.add_floor(&picked.into_path().map_err(say)?).map_err(say)?;
+    Ok(Some(Floors { floors: p.floors().map_err(say)?, chosen: Some(id) }))
+}
+
+#[tauri::command(async)]
+fn remove_floor(desk: State<Desk>, id: String) -> Answer<Floors> {
+    let p = desk.project()?;
+    p.remove_floor(&id).map_err(say)?;
+    Ok(Floors { floors: p.floors().map_err(say)?, chosen: None })
+}
+
+#[tauri::command(async)]
+fn size_floor(desk: State<Desk>, id: String, size: f64) -> Answer<()> {
+    desk.project()?.size_floor(&id, size).map_err(say)
+}
+
+#[tauri::command(async)]
+fn read_floor(desk: State<Desk>, id: String, part: String) -> Answer<Response> {
+    desk.project()?.read_floor(&id, &part).map(Response::new).map_err(say)
+}
+
 /// Dress the frame of the window like the page.
 #[tauri::command]
 fn set_theme(window: WebviewWindow, chosen: String, dark: bool) -> Answer<()> {
@@ -214,7 +255,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Desk::default())
-        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, set_theme])
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor])
         // The window starts hidden, so that it never flashes in the wrong colour.
         .on_page_load(|view, page| {
             if page.event() == PageLoadEvent::Finished {

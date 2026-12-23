@@ -28,6 +28,8 @@
     <div id="tools" role="toolbar" aria-label="View">
       <label>Light <select id="light"></select></label>
       <label>Channel <select id="channel"></select></label>
+      <label>Floor <select id="floor"></select></label>
+      <label id="tile" title="How much ground one repetition of the picture covers" hidden>Every <input id="size" type="number" min="0.01" max="1000" step="any"> m</label>
       <i></i>
       <button id="turn" class="plain" aria-pressed="false">Turn</button>
       <button id="play" class="plain" aria-pressed="false" hidden>Animate</button>
@@ -41,7 +43,7 @@
       <h2 id="title"></h2>
       <p id="file"></p>
       <dl id="facts"></dl>
-      <p id="locked">Final. It stays out of reviews.</p>
+      <p id="locked"><i class="lock"></i>Final. It stays out of reviews.</p>
       <button id="final"></button>
     </section>
     <section id="write">
@@ -56,6 +58,7 @@
     </section>
     <section id="send">
       <p id="agent"></p>
+      <button id="invite" class="plain">Copy instructions for an agent</button>
       <button id="go" class="main"></button>
       <button id="copy" class="plain">Copy as text</button>
       <p id="said" role="status"></p>
