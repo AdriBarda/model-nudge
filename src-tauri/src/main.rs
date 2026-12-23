@@ -4,38 +4,21 @@
 //! It never names a folder either. The user picks one in the system dialog.
 //!
 //! `beside:` addresses give it the textures of a model, and only files inside the open folder.
-//! The one program it can start is the viewer in the settings of the folder, and the user is asked first.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Child;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use asset_review_core::{is_part, Choice, Floor, Eye, Item, Look, Model, Project, Sky, Viewer, FORMATS, PANORAMAS, PICTURES};
+use asset_review_core::{is_part, Choice, Floor, Item, Look, Model, Project, Sky, FORMATS, PANORAMAS, PICTURES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
-use tauri::{http, ipc::Response, webview::PageLoadEvent, window::Color, AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri::{http, ipc::Response, webview::PageLoadEvent, window::Color, AppHandle, Emitter, Manager, State, Theme, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 
 struct Open {
     project: Project,
     _watcher: Option<RecommendedWatcher>,
-    viewer: Option<Running>,
-}
-
-impl Drop for Open {
-    /// A viewer closes by itself when there is nothing left to follow.
-    fn drop(&mut self) {
-        self.project.hide();
-    }
-}
-
-struct Running {
-    program: Child,
-    follows: bool,
-    front: u64,
 }
 
 #[derive(Default)]
@@ -58,21 +41,6 @@ impl Desk {
     fn project(&self) -> Answer<Project> {
         self.lock().as_ref().map(|o| o.project.clone()).ok_or_else(|| "Open a folder first".into())
     }
-
-    /// Whether a viewer follows the window, and what went wrong if it has just ended badly.
-    fn look_after(&self) -> (bool, Option<String>) {
-        let mut desk = self.lock();
-        let Some(open) = desk.as_mut() else { return (false, None) };
-        let Some(running) = open.viewer.as_mut() else { return (false, None) };
-        let bad = match running.program.try_wait() {
-            Ok(None) => return (running.follows, None),
-            Ok(Some(how)) => !how.success(),
-            Err(_) => false,
-        };
-        open.viewer = None;
-        open.project.hide();
-        (false, bad.then(|| format!("The viewer stopped because of an error. Its messages are in {}", open.project.viewer_log().display())))
-    }
 }
 
 #[derive(Serialize)]
@@ -83,8 +51,6 @@ struct Folder {
     formats: Vec<String>,
     /// Where the models are, from the open folder.
     base: String,
-    /// What the button of the viewer says.
-    viewer: Option<String>,
     models: Vec<Model>,
     floors: Vec<Floor>,
     skies: Vec<Sky>,
@@ -100,18 +66,13 @@ struct Status {
     finals: Vec<String>,
     listening: bool,
     queued: usize,
-    /// A viewer is open and follows the window.
-    viewing: bool,
-    /// Said once, when a viewer ends badly.
-    trouble: Option<String>,
 }
 
-fn status_of(desk: &Desk, p: &Project) -> Answer<Status> {
-    let (viewing, trouble) = desk.look_after();
-    Ok(Status { finals: p.finals().map_err(say)?.into_iter().collect(), listening: p.listening(), queued: p.queued().map_err(say)?, viewing, trouble })
+fn status_of(p: &Project) -> Answer<Status> {
+    Ok(Status { finals: p.finals().map_err(say)?.into_iter().collect(), listening: p.listening(), queued: p.queued().map_err(say)? })
 }
 
-fn describe(desk: &Desk, p: &Project) -> Answer<Folder> {
+fn describe(p: &Project) -> Answer<Folder> {
     let look = p.look().map_err(say);
     Ok(Folder {
         root: p.root().into(),
@@ -119,11 +80,10 @@ fn describe(desk: &Desk, p: &Project) -> Answer<Folder> {
         choices: p.settings.choices.clone(),
         formats: p.settings.formats.clone(),
         base: p.base(),
-        viewer: p.settings.viewer.as_ref().map(|v| v.label.clone()),
         models: p.models().map_err(say)?,
         floors: p.floors().map_err(say)?,
         skies: p.skies().map_err(say)?,
-        status: status_of(desk, p)?,
+        status: status_of(p)?,
         look_trouble: look.as_ref().err().cloned(),
         look: look.ok().flatten(),
     })
@@ -159,17 +119,16 @@ fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
     Some(watcher)
 }
 
-/// A file of the app itself. Tests point ASSET_REVIEW_CONFIG somewhere else.
-fn memory(app: &AppHandle, name: &str) -> Option<PathBuf> {
+/// Where the last folder is written down. Tests point ASSET_REVIEW_CONFIG somewhere else.
+fn memory(app: &AppHandle) -> Option<PathBuf> {
     let own = std::env::var_os("ASSET_REVIEW_CONFIG").map(PathBuf::from);
-    own.or_else(|| app.path().app_config_dir().ok()).map(|d| d.join(name))
+    own.or_else(|| app.path().app_config_dir().ok()).map(|d| d.join("last-folder.txt"))
 }
 
 fn open(app: &AppHandle, folder: &Path) -> Answer<Folder> {
     let project = Project::open(folder).map_err(say)?;
-    project.hide(); // left by an app that could not close properly
-    let answer = describe(&app.state::<Desk>(), &project)?;
-    if let Some(file) = memory(app, "last-folder.txt") {
+    let answer = describe(&project)?;
+    if let Some(file) = memory(app) {
         let _ = file.parent().map(std::fs::create_dir_all);
         let _ = std::fs::write(file, project.root().to_string_lossy().as_bytes()); // only a convenience
     }
@@ -177,8 +136,7 @@ fn open(app: &AppHandle, folder: &Path) -> Answer<Folder> {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title(&format!("{} · Asset Review", project.title()));
     }
-    let old = app.state::<Desk>().lock().replace(Open { project, _watcher: watcher, viewer: None });
-    drop(old);
+    *app.state::<Desk>().lock() = Some(Open { project, _watcher: watcher });
     Ok(answer)
 }
 
@@ -197,7 +155,7 @@ async fn first_folder(app: AppHandle) -> Answer<Option<Folder>> {
     if let Some(given) = std::env::args_os().nth(1) {
         return open(&app, Path::new(&given)).map(Some);
     }
-    let last = memory(&app, "last-folder.txt").and_then(|f| std::fs::read_to_string(f).ok()).map(PathBuf::from).filter(|p| p.is_dir());
+    let last = memory(&app).and_then(|f| std::fs::read_to_string(f).ok()).map(PathBuf::from).filter(|p| p.is_dir());
     last.map_or(Ok(None), |p| open(&app, &p).map(Some))
 }
 
@@ -205,7 +163,7 @@ async fn first_folder(app: AppHandle) -> Answer<Option<Folder>> {
 #[tauri::command(async)]
 fn reload(desk: State<Desk>) -> Answer<Folder> {
     let fresh = Project::open(desk.project()?.root()).map_err(say)?;
-    let answer = describe(&desk, &fresh)?;
+    let answer = describe(&fresh)?;
     if let Some(open) = desk.lock().as_mut() {
         open.project = fresh;
     }
@@ -214,7 +172,7 @@ fn reload(desk: State<Desk>) -> Answer<Folder> {
 
 #[tauri::command(async)]
 fn status(desk: State<Desk>) -> Answer<Status> {
-    status_of(&desk, &desk.project()?)
+    status_of(&desk.project()?)
 }
 
 #[tauri::command(async)]
@@ -244,7 +202,7 @@ fn write_thumb(desk: State<Desk>, id: String, image: String) -> Answer<()> {
 fn set_final(desk: State<Desk>, id: String, on: bool) -> Answer<Status> {
     let p = desk.project()?;
     p.set_final(&id, on).map_err(say)?;
-    status_of(&desk, &p)
+    status_of(&p)
 }
 
 #[derive(Deserialize)]
@@ -259,7 +217,7 @@ fn send_review(desk: State<Desk>, drafts: Vec<Draft>) -> Answer<Status> {
     let p = desk.project()?;
     let pictures = drafts.iter().map(|d| d.image.as_deref().map(picture).transpose()).collect::<Answer<Vec<_>>>()?;
     p.send(drafts.into_iter().map(|d| d.item).collect(), pictures).map_err(say)?;
-    status_of(&desk, &p)
+    status_of(&p)
 }
 
 #[tauri::command(async)]
@@ -354,65 +312,6 @@ fn read_sky(desk: State<Desk>, id: String) -> Answer<Response> {
     desk.project()?.read_sky(&id).map(Response::new).map_err(say)
 }
 
-/// The commands that the user allowed, by folder. They are kept away from the folder, which may come from somebody else.
-fn allowed(app: &AppHandle) -> BTreeMap<String, Vec<String>> {
-    let text = memory(app, "viewers.json").and_then(|f| std::fs::read_to_string(f).ok());
-    text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
-}
-
-fn allow(app: &AppHandle, folder: &str, viewer: &Viewer) -> Answer<()> {
-    let mut all = allowed(app);
-    all.insert(folder.into(), viewer.command.clone());
-    let Some(file) = memory(app, "viewers.json") else { return Ok(()) };
-    file.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(say)?;
-    std::fs::write(file, serde_json::to_string_pretty(&all).map_err(say)?).map_err(say)
-}
-
-/// Start the viewer of the folder, or bring it to the front if it is following already.
-#[tauri::command]
-async fn open_viewer(app: AppHandle, window: WebviewWindow, eye: Eye) -> Answer<Status> {
-    let desk = app.state::<Desk>();
-    let p = desk.project()?;
-    let Some(viewer) = p.settings.viewer.clone() else { return Err("This folder has no viewer".into()) };
-    if desk.look_after().0 {
-        if let Some(running) = desk.lock().as_mut().and_then(|o| o.viewer.as_mut()) {
-            running.front += 1;
-            p.show(&eye, running.front).map_err(say)?;
-        }
-        return status_of(&desk, &p);
-    }
-    let folder = p.root().to_string_lossy().into_owned();
-    if allowed(&app).get(&folder) != Some(&viewer.command) {
-        let question = format!("The settings of this folder want to start a program on your computer:\n\n{}\n\nAllow it only if you trust whoever made the folder.", viewer.command.join(" "));
-        let answer = app.dialog().message(question).title("Start this program?").parent(&window).buttons(MessageDialogButtons::OkCancelCustom("Start it".into(), "Cancel".into())).blocking_show();
-        if !answer {
-            return status_of(&desk, &p);
-        }
-        allow(&app, &folder, &viewer)?;
-    }
-    p.show(&eye, 1).map_err(say)?;
-    let log = std::fs::File::create(p.viewer_log()).map_err(say)?;
-    let mut command = p.viewer_command(&eye.id).map_err(say)?;
-    command.stdin(std::process::Stdio::null()).stdout(log.try_clone().map_err(say)?).stderr(log);
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // no console window
-    let program = command.spawn().map_err(|e| {
-        p.hide();
-        format!("{} could not start: {e}", command.get_program().to_string_lossy())
-    })?;
-    if let Some(open) = desk.lock().as_mut().filter(|o| o.project.root() == p.root()) {
-        open.viewer = Some(Running { program, follows: viewer.follows(), front: 1 });
-    }
-    status_of(&desk, &p)
-}
-
-/// The window shows something else now.
-#[tauri::command(async)]
-fn follow(desk: State<Desk>, eye: Eye) -> Answer<()> {
-    let front = desk.lock().as_ref().and_then(|o| o.viewer.as_ref()).filter(|v| v.follows).map(|v| v.front);
-    front.map_or(Ok(()), |front| desk.project()?.show(&eye, front).map_err(say))
-}
-
 /// Answers `beside:` addresses, whose path starts at the open folder.
 fn beside(app: &AppHandle, path: &str) -> http::Response<Vec<u8>> {
     let short = percent_encoding::percent_decode_str(path.trim_start_matches('/')).decode_utf8_lossy();
@@ -453,7 +352,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Desk::default())
-        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, open_viewer, follow, read_look_model, look_guide, report_look])
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, read_look_model, look_guide, report_look])
         .register_asynchronous_uri_scheme_protocol("beside", |context, request, answer| {
             let app = context.app_handle().clone();
             std::thread::spawn(move || answer.respond(beside(&app, request.uri().path())));
@@ -464,11 +363,6 @@ fn main() {
                 let _ = view.window().show();
             }
         })
-        .build(tauri::generate_context!())
-        .expect("the window could not be opened")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                app.state::<Desk>().lock().take();
-            }
-        });
+        .run(tauri::generate_context!())
+        .expect("the window could not be opened");
 }

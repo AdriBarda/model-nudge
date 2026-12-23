@@ -13,7 +13,6 @@
 //! .asset-review/thumbs/      pictures for the list, made again when missing
 //! .asset-review/listening    renewed while an agent waits for a review
 //! .asset-review/look.log     what is wrong with the look, and look.jpg when nothing is
-//! .asset-review/view.json    what the window shows, for a viewer of the user's own
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,8 +32,6 @@ mod look;
 pub use look::{Look, Named};
 mod skies;
 pub use skies::{Sky, PANORAMAS};
-mod viewer;
-pub use viewer::{Eye, Viewer};
 
 pub const SETTINGS: &str = "asset-review.json";
 const STATE: &str = ".asset-review";
@@ -120,8 +117,6 @@ pub struct Settings {
     pub choices: Vec<Choice>,
     /// A JSON file with the sky, the ground, the light and the materials of the project.
     pub look: Option<String>,
-    /// A program that shows the model as the game would.
-    pub viewer: Option<Viewer>,
 }
 
 impl Default for Settings {
@@ -139,7 +134,6 @@ impl Default for Settings {
                 off: "do not reduce them".into(),
             }],
             look: None,
-            viewer: None,
         }
     }
 }
@@ -265,7 +259,6 @@ impl Project {
         if let Some(odd) = settings.formats.iter().find(|f| !FORMATS.contains(&f.as_str())) {
             return refuse(format!("\"{odd}\" in {SETTINGS} is not a format the app can read. It reads {}", FORMATS.join(", ")));
         }
-        settings.viewer.as_ref().map_or(Ok(()), Viewer::check)?;
         settings.look.as_ref().map_or(Ok(()), |l| look::check(l))?;
         Ok(Project { root, settings })
     }

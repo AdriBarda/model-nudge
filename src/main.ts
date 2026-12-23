@@ -1,4 +1,4 @@
-import { desk, sourceOf, type Floors, type Eye, type Folder, type Model, type Shot, type Skies, type Status } from './desk';
+import { desk, sourceOf, type Floors, type Folder, type Model, type Shot, type Skies, type Status } from './desk';
 import { Drafts } from './drafts';
 import { LIGHTS } from './lights';
 import { theme, type Theme } from './theme';
@@ -24,7 +24,7 @@ const view = await View.open($<HTMLCanvasElement>('canvas'), theme.shown).catch(
 });
 const pictures = new Map<string, string>();   // thumbnails by model id
 let folder: Folder | null = null, drafts = new Drafts(''), current: Model | null = null, sending = false;
-let onScreen: Model | null = null, touched = 0;   // the model whose picture has arrived, and when a part of any changed
+let onScreen: Model | null = null;   // the model whose picture has arrived
 const key = (m: Model) => `${m.id}|${m.modified}|${m.bytes}`;
 const isFinal = (id: string) => folder?.finals.includes(id) ?? false;
 const ready = () => folder ? drafts.items(folder.models.map(m => m.id).filter(id => !isFinal(id))) : [];
@@ -191,8 +191,6 @@ function drawStatus(s: Status) {
   $('agent').classList.toggle('on', s.listening);
   $('agent').textContent = (s.listening ? 'An agent is listening.' : 'No agent is listening. Reviews wait in the folder until one asks.') + waiting;
   button('invite').hidden = s.listening;
-  press('viewer', s.viewing);
-  if (s.trouble) say(s.trouble);
   if (changed) { drawList(); drawPanel(); }
 }
 
@@ -244,8 +242,6 @@ function enter(f: Folder) {
   document.body.classList.remove('empty');
   $('project').textContent = f.title;
   $('project').title = f.root;
-  button('viewer').hidden = !f.viewer;
-  button('viewer').textContent = f.viewer;
   if (other) { drafts = new Drafts(f.root); pictures.clear(); current = onScreen = null; search.value = ''; say(''); }
   drawList();
   drawStatus(f);
@@ -411,25 +407,6 @@ button('play').onclick = () => press('play', view.playing = !view.playing);
 button('person').onclick = () => press('person', view.person = !view.person);
 button('frame').onclick = () => view.frame();
 
-// ---- the user's own viewer
-
-const looking = (m: Model): Eye => ({ id: m.id, modified: Math.max(m.modified, touched), ...view.eye() });
-let told = '', telling = false;
-/** Tell the viewer what is on screen, one message at a time. */
-function lead() {
-  if (!folder?.viewing || !onScreen || telling) return;
-  const eye = looking(onScreen), words = JSON.stringify(eye);
-  if (words === told) return;
-  telling = true;
-  desk.follow(eye).then(() => { told = words; }, () => {}).finally(() => { telling = false; });
-}
-button('viewer').onclick = async () => {
-  if (!onScreen) return;
-  button('viewer').disabled = true;
-  try { say(''); told = ''; drawStatus(await desk.openViewer(looking(onScreen))); } catch (e) { say(why(e)); }
-  button('viewer').disabled = false;
-};
-
 // ---- notes
 
 note.oninput = () => {
@@ -471,11 +448,11 @@ addEventListener('keydown', e => {
 
 // Resizing wipes the canvas, so draw again before the window shows it.
 new ResizeObserver(([{ contentRect: r }]) => { if (r.width && r.height) { view.resize(r.width, r.height); view.render(); } }).observe($('canvas').parentElement!);
-(function loop() { view.render(); lead(); tellLook(); requestAnimationFrame(loop); })();
+(function loop() { view.render(); tellLook(); requestAnimationFrame(loop); })();
 
 void desk.onChange(async parts => {
   if (!folder) return;
-  if (parts) { view.forget(); touched = Date.now(); }
+  if (parts) view.forget();
   await ask(desk.reload);
   if (parts && current?.loose) void show(current, true);
 });

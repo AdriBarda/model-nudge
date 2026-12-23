@@ -1,23 +1,19 @@
-// Opens the same crate in every format, and follows the window with a stand-in for a game engine.
+// Opens the same crate in every format.
 // Build first: npm run build. Then: npm run test:formats [folder for pictures]
-import { cp, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allow, differ, finish, helpers, ok, open, quit, root, sleep, temp, until } from './window.mjs';
+import { allow, differ, finish, helpers, ok, open, root, sleep, temp, until } from './window.mjs';
 
-const work = join(temp, 'Crates'), settings = join(work, 'asset-review.json'), record = join(temp, 'record.txt'), script = join(root, 'tests/follower.mjs');
+const work = join(temp, 'Crates');
 await cp(join(root, 'tests/models'), work, { recursive: true, filter: f => !f.endsWith('.py') });
 await mkdir(join(work, 'bare')); await copyFile(join(work, 'obj/crate.obj'), join(work, 'bare/crate.obj')); await copyFile(join(work, 'obj/crate.mtl'), join(work, 'bare/crate.mtl'));
 await mkdir(join(work, 'torn')); await copyFile(join(work, 'gltf/crate.gltf'), join(work, 'torn/crate.gltf'));
 await writeFile(join(temp, 'secret.png'), 'x');
-const command = (...more) => [process.execPath, script, '{view}', record, ...more];
-const wish = viewer => writeFile(settings, JSON.stringify({ viewer }));
-// The question of the system is out of reach, so the answer is written down as the app would do it.
-const trust = async c => { await mkdir(join(temp, 'config'), { recursive: true }); await writeFile(join(temp, 'config/viewers.json'), JSON.stringify({ [work]: c })); };
 
 await finish(async () => {
   // What is missing on purpose is reported on the console of the window too
   allow.console = []; allow.words = /404|Couldn't load texture/;
-  let page = await open(work);
+  const page = await open(work);
   const { text, rows, facts, shown, look, pixels } = helpers(page);
   const pick = async id => { await page.click(`[data-id="${id}"] button`); return shown(); };
   const names = () => page.$$eval('#facts dt', all => all.map(d => d.textContent));
@@ -73,50 +69,4 @@ await finish(async () => {
   const get = path => page.evaluate(p => fetch(p).then(r => r.status, () => 'refused'), `http://beside.localhost/${path}`);
   ok('a texture can be read', await get('gltf/crate_color.png') === 200);
   for (const path of ['..%2Fsecret.png', '%2e%2e/secret.png', 'gltf/..%2F..%2Fsecret.png', 'gltf/crate.gltf', '.asset-review/final.json', encodeURIComponent(join(temp, 'secret.png'))]) ok(`${path} cannot`, await get(path) !== 200);
-
-  // The viewer
-  const lines = async () => (await readFile(record, 'utf8').catch(() => '')).split('\n').filter(Boolean).map(l => JSON.parse(l)), last = async () => (await lines()).at(-1);
-  ok('there is no button without a viewer', await page.$eval('#viewer', e => e.hidden));
-  await trust(command()); await wish({ label: 'View in game', command: command() });
-  ok('the settings add the button', await until(async () => await text('#viewer') === 'View in game' && !(await page.$eval('#viewer', e => e.hidden))));
-  await pick(crates.gltf); await page.click('#viewer');
-  const first = await until(last);
-  ok('it starts the viewer with the model', first?.model === join(work, 'gltf', 'crate.gltf') && first.id === crates.gltf && first.fov === 32 && first.camera.length === 3, first);
-  ok('and stays pressed', await until(() => page.$eval('#viewer', e => e.ariaPressed === 'true')));
-  const area = await (await page.$('#canvas')).boundingBox(), mid = [area.x + area.width / 2, area.y + area.height / 2];
-  const from = (await lines()).length; await page.mouse.move(...mid); await page.mouse.down();
-  for (let i = 1; i <= 40; i++) { await page.mouse.move(mid[0] + i * 4, mid[1]); await sleep(12); }
-  await page.mouse.up(); await sleep(900);
-  const moved = (await lines()).slice(from), end = await page.evaluate(() => document.title && null);
-  ok('it follows the camera smoothly', moved.length > 30 && end === null, moved.length);
-  await page.keyboard.press('f'); await sleep(300); const framed = await last();
-  ok('to where it comes to rest', framed.camera.every((n, i) => Math.abs(n - first.camera[i]) < .01), [first.camera, framed.camera]);
-  await pick(crates.fbx); ok('it changes the model', await until(async () => (await last()).id === crates.fbx));
-  const stamp = (await last()).modified; await copyFile(join(work, 'obj/crate_color.png'), join(work, 'fbx/Textures/crate_color.png'));
-  ok('and hears that a texture changed', await until(async () => (await last()).modified > stamp));
-  await page.click('#viewer'); ok('the button brings it to the front', await until(async () => (await last()).front === 2)); await sleep(300);
-  ok('without a second one', !(await lines()).some(l => l === 'closed'));
-  await look('f-viewer');
-
-  // A viewer that closes, one that breaks, and one that nobody allowed
-  await rename(join(work, '.asset-review/view.json'), join(work, '.asset-review/away.json'));
-  ok('the button goes up when the viewer closes', await until(() => page.$eval('#viewer', e => e.ariaPressed === 'false')));
-  await trust(command('wrong')); await wish({ command: command('wrong') });
-  await until(async () => await text('#viewer') === 'View in engine'); await page.click('#viewer');
-  ok('an error is explained', await until(async () => /stopped because of an error/.test(await text('#said'))), await text('#said'));
-  ok('with its messages', /No graphics card/.test(await readFile(join(work, '.asset-review/viewer.log'), 'utf8')));
-  await trust(['no-such-program']); await wish({ label: 'Nothing', command: ['no-such-program'] });
-  await until(async () => await text('#viewer') === 'Nothing'); await page.click('#viewer');
-  ok('so is a program that is not there', await until(async () => /no-such-program could not start/.test(await text('#said'))), await text('#said'));
-
-  // Closing the window closes the viewer
-  await rm(record, { force: true }); await trust(command()); await wish({ label: 'Again', command: command() });
-  await until(async () => await text('#viewer') === 'Again'); await page.click('#viewer'); await until(last);
-  await quit(); ok('the viewer closes with the app', await until(async () => await last() === 'closed'), await last());
-  ok('and leaves no view behind', !(await stat(join(work, '.asset-review/view.json')).catch(() => null)));
-
-  await rm(record, { force: true }); await trust(['something else']);
-  page = await open(work); await page.waitForSelector('.row'); await until(() => page.$$eval('#facts dd', d => d.length > 2));
-  void page.click('#viewer').catch(() => {}); await sleep(2500);
-  ok('nothing starts before the user allows it', !(await last()));
 });
