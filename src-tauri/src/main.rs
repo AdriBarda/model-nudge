@@ -87,8 +87,10 @@ fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
     Some(watcher)
 }
 
+/// Where the last folder is written down. Tests point ASSET_REVIEW_CONFIG somewhere else.
 fn memory(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("last-folder.txt"))
+    let own = std::env::var_os("ASSET_REVIEW_CONFIG").map(PathBuf::from);
+    own.or_else(|| app.path().app_config_dir().ok()).map(|d| d.join("last-folder.txt"))
 }
 
 fn open(app: &AppHandle, folder: &Path) -> Answer<Folder> {
