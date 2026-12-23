@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { LIGHTS, Surroundings } from './lights';
+import { LIGHTS, Surroundings, type Paper } from './lights';
 import type { Shot } from './desk';
 
 export const CHANNELS: Record<string, string> = { final: 'Shaded', color: 'Base colour', normal: 'Normal', rough: 'Roughness', metal: 'Metalness', ao: 'Occlusion', wire: 'Wireframe' };
@@ -53,8 +53,8 @@ function discard({ root }: Loaded) {
 }
 
 /** One texture on its own, shown with the numbers it holds. */
-function flat(src: Surface, channel: string): THREE.Material {
-  if (channel === 'wire') return new THREE.MeshBasicMaterial({ color: '#f2f2f2', wireframe: true, toneMapped: false });
+function flat(src: Surface, channel: string, paper: Paper): THREE.Material {
+  if (channel === 'wire') return new THREE.MeshBasicMaterial({ color: paper === 'light' ? '#262626' : '#f2f2f2', wireframe: true, toneMapped: false });
   const map = { color: src.map, normal: src.normalMap, rough: src.roughnessMap, metal: src.metalnessMap, ao: src.aoMap }[channel] ?? null;
   const plain = { color: 1, normal: 1, rough: src.roughness ?? 1, metal: src.metalness ?? 0, ao: 1 }[channel] ?? 1;
   const m = new THREE.MeshBasicMaterial({ map, side: src.side, alphaTest: channel === 'color' ? src.alphaTest : 0, vertexColors: channel === 'color' && src.vertexColors, toneMapped: false });
@@ -93,17 +93,18 @@ export class View {
   playing = false;
 
   /** The graphics process may still be starting or recovering, so ask more than once. */
-  static async open(canvas: HTMLCanvasElement, keep = 4) {
+  static async open(canvas: HTMLCanvasElement, paper: Paper, keep = 4) {
     for (let left = 8; left; left--) {
       const context = canvas.getContext('webgl2', { alpha: true, antialias: true, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-      if (context) return new View(canvas, context, keep);
+      if (context) return new View(canvas, context, paper, keep);
       await new Promise(r => setTimeout(r, 400));
     }
     throw new Error('3D graphics could not start. Close other programs that use the graphics card, or update its driver, and open the app again.');
   }
 
-  private constructor(private canvas: HTMLCanvasElement, context: WebGL2RenderingContext, private keep: number) {
+  private constructor(private canvas: HTMLCanvasElement, context: WebGL2RenderingContext, private paper: Paper, private keep: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, context });
+    this.renderer.setClearColor(0, 0);
     canvas.addEventListener('webglcontextrestored', () => { this.stale = true; });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;   // moving the camera does not move the shadows
@@ -168,7 +169,7 @@ export class View {
     this.stale = true;
     const l = LIGHTS[name] ?? LIGHTS.studio;
     this.light = LIGHTS[name] ? name : 'studio';
-    this.scene.background = new THREE.Color(this.channel === 'final' ? l.back : '#4a4a4a');
+    this.backdrop();
     this.scene.environment = this.around.get(this.light);
     this.scene.environmentIntensity = l.around;
     this.sun.color.set(l.key);
@@ -198,11 +199,24 @@ export class View {
       o.userData.final ??= o.material;
       if (o.material !== o.userData.final) for (const m of ([] as THREE.Material[]).concat(o.material)) m.dispose();
       const src = o.userData.final as Surface | Surface[];
-      o.material = this.channel === 'final' ? src : Array.isArray(src) ? src.map(m => flat(m, this.channel)) : flat(src, this.channel);
+      o.material = this.channel === 'final' ? src : Array.isArray(src) ? src.map(m => flat(m, this.channel, this.paper)) : flat(src, this.channel, this.paper);
     });
     const plain = this.channel !== 'final';
     this.floor.visible = this.grid.visible = !plain;
-    (this.scene.background as THREE.Color | null)?.set(plain ? '#4a4a4a' : LIGHTS[this.light].back);
+    this.backdrop();
+  }
+
+  setPaper(paper: Paper) {
+    this.paper = paper;
+    this.setChannel(this.channel);
+  }
+  private backdrop() {
+    const { paper } = this, light = paper === 'light', dim = LIGHTS[this.light].back;
+    const plain = { light: '#cdcdcd', dark: '#2a2a2a', review: '#4a4a4a' };
+    this.scene.background = paper === 'none' ? null : new THREE.Color((this.channel === 'final' ? dim : plain)[paper]);
+    this.floor.material.opacity = light ? 0.22 : 0.36;
+    this.grid.material.uniforms.ink.value.set(paper === 'dark' || this.light === 'dark' ? '#ffffff' : '#000000');
+    this.grid.material.uniforms.strength.value = paper === 'none' ? 0 : light && this.light !== 'dark' ? 0.55 : paper === 'dark' ? 0.4 : 1;
   }
 
   /** Back to the opening angle, with the whole model in frame. */
@@ -256,14 +270,14 @@ export class View {
     this.controls.update();
   }
 
-  /** The current view as a JPEG of the given size. */
-  picture(w: number, h: number, quality = 0.9) {
+  /** The current view as a picture of the given size. */
+  picture(w: number, h: number, type = 'image/jpeg') {
     const size = this.renderer.getSize(new THREE.Vector2()), ratio = this.renderer.getPixelRatio(), aid = this.figure.visible;
     this.figure.visible = false;
     this.resize(w, h, 1);
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
-    const url = this.canvas.toDataURL('image/jpeg', quality);
+    const url = this.canvas.toDataURL(type, 0.9);
     this.figure.visible = aid;
     this.resize(size.x, size.y, ratio);   // and draw the usual picture again on the next frame
     return url;
@@ -313,18 +327,18 @@ export class View {
 /** Floor lines that fade out. A step is 1 m, 10 cm, 1 cm… whichever suits the model. */
 function grid() {
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { reach: { value: 5 }, step_: { value: 1 } },
+    transparent: true, depthWrite: false, uniforms: { reach: { value: 5 }, step_: { value: 1 }, ink: { value: new THREE.Color() }, strength: { value: 1 } },
     vertexShader: 'varying vec2 p; varying vec2 q; void main(){ vec4 w=modelMatrix*vec4(position,1.); p=w.xz; q=w.xz-modelMatrix[3].xz; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `varying vec2 p; varying vec2 q; uniform float reach, step_;
+    fragmentShader: `varying vec2 p; varying vec2 q; uniform float reach, step_, strength; uniform vec3 ink;
       float lines(float s){ vec2 g=p/s, w=fwidth(g), a=abs(fract(g-.5)-.5)/w; return (1.-min(min(a.x,a.y),1.))*(1.-smoothstep(.2,.7,max(w.x,w.y))); }
-      void main(){ float a=max(lines(step_)*.22,lines(step_*.1)*.07)*(1.-smoothstep(.25,1.,length(q)/reach)); gl_FragColor=vec4(vec3(0.),a); }`,
+      void main(){ float a=max(lines(step_)*.22,lines(step_*.1)*.07)*(1.-smoothstep(.25,1.,length(q)/reach)); gl_FragColor=vec4(ink,a*strength); }`,
   });
   return new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m);
 }
 
 /** A plain figure 1.8 m tall, for scale. */
 function figure() {
-  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#ff5a36', roughness: 0.8 });
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#f0a63a', roughness: 0.8 });
   const add = (geo: THREE.BufferGeometry, x: number, y: number, tilt = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, 0); o.rotation.z = tilt; o.castShadow = true; g.add(o); };
   add(new THREE.SphereGeometry(0.125, 24, 16), 0, 1.675);
   add(new THREE.CapsuleGeometry(0.17, 0.36, 8, 20), 0, 1.2);

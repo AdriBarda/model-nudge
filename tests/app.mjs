@@ -62,6 +62,29 @@ try {
   await page.type('#search', 'stool'); ok('search narrows the list', (await rows()).length === 1);
   await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace'); ok('and gives it back', (await rows()).length === 3);
 
+  // Themes and window sizes
+  const colour = () => page.$eval('body', b => getComputedStyle(b).backgroundColor), seen = {};
+  for (const name of ['light', 'dark']) {
+    await page.click(`#theme input[value=${name}] + span`); await sleep(200);
+    seen[name] = [await colour(), await pixels()]; await look(`6-${name}`);
+  }
+  ok('themes change the page', seen.light[0] !== seen.dark[0], seen.light[0]);
+  ok('and the 3D view', differ(seen.light[1], seen.dark[1]) > 40, differ(seen.light[1], seen.dark[1]));
+  await page.click('#theme input[value=light] + span'); await page.reload(); await page.waitForSelector('.row');
+  ok('the theme is remembered', await colour() === seen.light[0] && await page.$eval('#theme input[value=light]', e => e.checked));
+  await page.click('#theme input[value=auto] + span'); await shown();
+  await page.evaluate(() => {   // runs after the observer of the app and before the window shows the frame
+    window.sizes = window.blanks = 0;
+    new ResizeObserver(() => { const g = document.getElementById('canvas').getContext('webgl2'), p = new Uint8Array(4); g.readPixels(3, 3, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); window.sizes++; if (!p[3]) window.blanks++; }).observe(document.querySelector('main'));
+  });
+  for (const [width, height] of [[2560, 1440], [1000, 700], [1920, 1080], [1300, 860]]) {
+    await page.setViewport({ width, height }); await sleep(250);
+    const [main, send] = await page.evaluate(() => ['main', '#go'].map(s => document.querySelector(s).getBoundingClientRect().bottom));
+    ok(`the 3D view fits in ${width} x ${height}`, main === height - 8 && send < height, [main, send]);
+  }
+  const { sizes, blanks } = await page.evaluate(() => ({ sizes, blanks })); ok('resizing never shows an empty view', sizes >= 4 && !blanks, { sizes, blanks });
+  await page.setViewport(null); await sleep(200);
+
   // Moving around. Keep the real mouse out of the window meanwhile.
   await page.evaluate(() => {
     const clear = WebGL2RenderingContext.prototype.clear;

@@ -10,10 +10,10 @@
   },
   "app": {
     "windows": [
-      { "title": "Asset Review", "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600, "backgroundColor": "#1c1c1c" }
+      { "title": "Asset Review", "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600, "visible": false }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

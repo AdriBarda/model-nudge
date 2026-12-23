@@ -10,10 +10,16 @@
   <aside id="shelf" aria-label="Models">
     <header>
       <h1 id="project">Asset Review</h1>
-      <button id="open" title="Open another folder">Open…</button>
+      <button id="open" class="plain" title="Open another folder">Open…</button>
     </header>
     <input id="search" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" spellcheck="false">
     <div id="list"></div>
+    <fieldset id="theme" class="switch">
+      <legend>Theme</legend>
+      <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </fieldset>
   </aside>
 
   <main>
@@ -22,10 +28,11 @@
     <div id="tools" role="toolbar" aria-label="View">
       <label>Light <select id="light"></select></label>
       <label>Channel <select id="channel"></select></label>
-      <button id="turn" aria-pressed="false">Turn</button>
-      <button id="play" aria-pressed="false" hidden>Animate</button>
-      <button id="person" aria-pressed="false" title="A figure 1.8 m tall">Scale</button>
-      <button id="frame" title="Show the whole model (F)">Frame</button>
+      <i></i>
+      <button id="turn" class="plain" aria-pressed="false">Turn</button>
+      <button id="play" class="plain" aria-pressed="false" hidden>Animate</button>
+      <button id="person" class="plain" aria-pressed="false" title="A figure 1.8 m tall">Scale</button>
+      <button id="frame" class="plain" title="Show the whole model (F)">Frame</button>
     </div>
   </main>
 
@@ -34,6 +41,7 @@
       <h2 id="title"></h2>
       <p id="file"></p>
       <dl id="facts"></dl>
+      <p id="locked">Final. It stays out of reviews.</p>
       <button id="final"></button>
     </section>
     <section id="write">
@@ -48,8 +56,8 @@
     </section>
     <section id="send">
       <p id="agent"></p>
-      <button id="go"></button>
-      <button id="copy">Copy as text</button>
+      <button id="go" class="main"></button>
+      <button id="copy" class="plain">Copy as text</button>
       <p id="said" role="status"></p>
     </section>
   </aside>
@@ -57,7 +65,7 @@
   <div id="welcome">
     <h2>Review a folder of 3D models</h2>
     <p>Pick a folder with <code>.glb</code> files. Notes stay on this computer.</p>
-    <button id="start">Open folder…</button>
+    <button id="start" class="main">Open folder…</button>
     <p id="wrong" role="alert"></p>
   </div>
   <script type="module" src="/src/main.ts"></script>

@@ -1,6 +1,7 @@
 import { desk, type Folder, type Model, type Status } from './desk';
 import { Drafts } from './drafts';
 import { LIGHTS } from './lights';
+import { theme, type Theme } from './theme';
 import { Thumbs } from './thumbs';
 import { CHANNELS, View, type Facts } from './view';
 
@@ -16,7 +17,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, set: Partial<HTMLEl
   return e;
 }
 
-const view = await View.open($<HTMLCanvasElement>('canvas')).catch(e => {
+const view = await View.open($<HTMLCanvasElement>('canvas'), theme.shown).catch(e => {
   button('start').hidden = true;
   $('wrong').textContent = why(e);
   throw e;
@@ -42,7 +43,7 @@ function drawList() {
   for (const m of shown) {
     if (m.group !== group) list.append(make('h3', {}, group = m.group));
     const url = pictures.get(m.id), fixed = isFinal(m.id);
-    const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic none' });
+    const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
     const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title, ...(fixed ? [make('small', {}, 'Final')] : []))));
     row.dataset.id = m.id;
     if (!fixed) {
@@ -69,17 +70,20 @@ function markRow(follow = false) {
 // ---- model on screen
 
 const size = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
-const length = (n: number) => n >= 1 ? `${n.toFixed(2)} m` : `${(n * 100).toFixed(1)} cm`;
+function measure({ x, y, z }: { x: number; y: number; z: number }) {
+  const metres = Math.max(x, y, z) >= 1;
+  return `${[x, y, z].map(n => metres ? n.toFixed(2) : (n * 100).toFixed(1)).join(' × ')} ${metres ? 'm' : 'cm'}`;
+}
 
 function drawFacts(m: Model, f: Facts | null) {
   const rows: [string, string][] = f ? [
     ['Triangles', f.triangles.toLocaleString('en')],
-    ['Width', length(f.size.x)], ['Height', length(f.size.y)], ['Depth', length(f.size.z)],
+    ['Size', measure(f.size)],
     ['Textures', f.textures ? `${f.textures}, up to ${f.largest} px` : 'None'],
     ['Materials', String(f.materials)], ['Meshes', String(f.meshes)],
     ...(f.clips ? [['Animations', String(f.clips)] as [string, string]] : []),
   ] : [];
-  $('facts').replaceChildren(...[...rows, ['File', size(m.bytes)]].flatMap(([k, v]) => [make('dt', {}, k), make('dd', {}, v)]));
+  $('facts').replaceChildren(...[...rows, ['File size', size(m.bytes)]].flatMap(([k, v]) => [make('dt', {}, k), make('dd', {}, v)]));
 }
 
 async function show(m: Model, stay = false) {
@@ -128,6 +132,7 @@ function drawPanel() {
   const fixed = !!current && isFinal(current.id), draft = drafts.get(current?.id ?? '');
   $('write').hidden = !current || fixed;
   button('final').hidden = !current;
+  $('locked').hidden = !fixed;
   button('final').textContent = fixed ? 'Allow changes again' : 'Mark as final';
   if (note.value !== draft.note) note.value = draft.note;
   $('choices').replaceChildren(...(folder?.choices ?? []).map(c => {
@@ -162,7 +167,7 @@ function drawStatus(s: Status) {
 
 /** A picture of every model from its saved view, taken off screen. */
 async function photograph(ids: string[]) {
-  const shots: (string | null)[] = [], lens = await View.open(document.createElement('canvas'), 1);
+  const shots: (string | null)[] = [], lens = await View.open(document.createElement('canvas'), 'review', 1);
   lens.resize(1280, 800, 1);
   try {
     for (const id of ids) {
@@ -252,11 +257,16 @@ button('go').onclick = () => void send();
 button('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(await desk.text(ready())); say('Copied.'); } catch (e) { say(`Not copied. ${why(e)}`); }
 };
+for (const box of document.querySelectorAll<HTMLInputElement>('#theme input')) {
+  box.checked = box.value === theme.chosen;
+  box.onchange = () => theme.set(box.value as Theme);
+}
+theme.onChange(() => view.setPaper(theme.shown));
 button('open').onclick = button('start').onclick = () => void ask(desk.choose);
 search.oninput = drawList;
 
 addEventListener('keydown', e => {
-  if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select, fieldset') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'f') view.frame();
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault();
@@ -265,7 +275,8 @@ addEventListener('keydown', e => {
   if (m) void show(m);
 });
 
-new ResizeObserver(([{ contentRect: r }]) => { if (r.width && r.height) view.resize(r.width, r.height); }).observe($('canvas').parentElement!);
+// Resizing wipes the canvas, so draw again before the window shows it.
+new ResizeObserver(([{ contentRect: r }]) => { if (r.width && r.height) { view.resize(r.width, r.height); view.render(); } }).observe($('canvas').parentElement!);
 (function loop() { view.render(); requestAnimationFrame(loop); })();
 
 void desk.onChange(() => { if (folder) void ask(desk.reload); });

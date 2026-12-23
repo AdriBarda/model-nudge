@@ -429,7 +429,7 @@ impl Project {
         for b in format!("{}|{}|{}", model.id, model.modified, model.bytes).bytes() {
             h = (h ^ b as u64).wrapping_mul(0x100000001b3);
         }
-        self.state("thumbs").join(format!("{h:016x}.jpg"))
+        self.state("thumbs").join(format!("{h:016x}.png"))
     }
 
     pub fn read_thumb(&self, model: &Model) -> Option<Vec<u8>> {
@@ -437,8 +437,8 @@ impl Project {
     }
 
     pub fn write_thumb(&self, model: &Model, data: &[u8]) -> Result<()> {
-        if !data.starts_with(&[0xff, 0xd8, 0xff]) {
-            return refuse("The thumbnail is not a JPEG");
+        if !data.starts_with(b"\x89PNG") {
+            return refuse("The thumbnail is not a PNG");
         }
         self.prepare()?;
         write(&self.thumb(model), data)
