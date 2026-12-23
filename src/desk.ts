@@ -9,7 +9,9 @@ export interface Item { id: string; note: string; choices: Record<string, boolea
 export interface Status { finals: string[]; listening: boolean; queued: number }
 export interface Floor { id: string; title: string; parts: ('color' | 'normal' | 'rough' | 'model')[]; size: number }
 export interface Floors { floors: Floor[]; chosen: string | null }
-export interface Folder extends Status { root: string; title: string; choices: Choice[]; models: Model[]; floors: Floor[] }
+export interface Sky { id: string; title: string; ending: string; power: number }
+export interface Skies { skies: Sky[]; chosen: string | null }
+export interface Folder extends Status { root: string; title: string; choices: Choice[]; models: Model[]; floors: Floor[]; skies: Sky[] }
 
 export const desk = {
   choose: () => invoke<Folder | null>('choose_folder'),
@@ -28,5 +30,9 @@ export const desk = {
   removeFloor: (id: string) => invoke<Floors>('remove_floor', { id }),
   sizeFloor: (id: string, size: number) => invoke<void>('size_floor', { id, size }),
   floor: (id: string, part: string) => invoke<ArrayBuffer>('read_floor', { id, part }),
+  chooseSky: () => invoke<Skies | null>('choose_sky'),
+  removeSky: (id: string) => invoke<Skies>('remove_sky', { id }),
+  powerSky: (id: string, power: number) => invoke<void>('power_sky', { id, power }),
+  sky: (id: string) => invoke<ArrayBuffer>('read_sky', { id }),
   onChange: (then: () => void) => listen('changed', then),
 };

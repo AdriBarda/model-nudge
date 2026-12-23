@@ -26,10 +26,11 @@
     <canvas id="canvas" aria-label="3D view of the model"></canvas>
     <p id="trouble" role="alert" hidden></p>
     <div id="tools" role="toolbar" aria-label="View">
-      <label>Light <select id="light"></select></label>
+      <label title="What lights the model and stands behind it">Light <select id="light"></select></label>
+      <label id="dim" title="Brightness of your sky. 1 leaves it as it is" hidden>☀&#xFE0E; <input id="power" aria-label="Brightness of the sky" class="number" type="number" min="0.01" max="100" step="any"></label>
       <label>Channel <select id="channel"></select></label>
       <label>Floor <select id="floor"></select></label>
-      <label id="tile" title="How much ground one repetition of the picture covers" hidden>Every <input id="size" type="number" min="0.01" max="1000" step="any"> m</label>
+      <label id="tile" title="How much ground one repetition of the picture covers" hidden>Every <input id="size" class="number" type="number" min="0.01" max="1000" step="any"> m</label>
       <i></i>
       <button id="turn" class="plain" aria-pressed="false">Turn</button>
       <button id="play" class="plain" aria-pressed="false" hidden>Animate</button>

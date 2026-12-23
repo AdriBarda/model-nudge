@@ -5,7 +5,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LIGHTS, Surroundings, type Paper } from './lights';
 import { land, tiles, type Ground } from './ground';
-import type { Floor, Shot } from './desk';
+import { dome, type Dome } from './sky';
+import type { Floor, Shot, Sky } from './desk';
 
 export const CHANNELS: Record<string, string> = { final: 'Shaded', color: 'Base colour', normal: 'Normal', rough: 'Roughness', metal: 'Metalness', ao: 'Occlusion', wire: 'Wireframe' };
 type Surface = THREE.MeshStandardMaterial;
@@ -81,6 +82,9 @@ export class View {
   private figure = figure();
   private ground: Ground | null = null;   // the user's own floor, in place of the grid
   private asked = 0;
+  private sky: Dome | null = null;        // the user's own sky, while it is the light
+  private bright = 1;
+  private lit = 0;
   private kept = new Map<string, Loaded>();
   private now: Loaded | null = null;
   private mixer: THREE.AnimationMixer | null = null;
@@ -170,16 +174,17 @@ export class View {
 
   setLight(name: string) {
     this.stale = true;
-    const l = LIGHTS[name] ?? LIGHTS.studio;
-    this.light = LIGHTS[name] ? name : 'studio';
+    const sky = this.sky?.id === name ? this.sky : null, l = LIGHTS[name] ?? LIGHTS.studio, { key, power, from } = sky ?? l;
+    this.light = sky || LIGHTS[name] ? name : 'studio';
     this.backdrop();
-    this.scene.environment = this.around.get(this.light);
-    this.scene.environmentIntensity = l.around;
-    this.sun.color.set(l.key);
-    this.sun.intensity = l.power;
+    this.scene.environment = sky ? sky.picture : this.around.get(this.light);
+    this.scene.environmentIntensity = sky ? this.bright : l.around;
+    this.scene.backgroundIntensity = sky ? this.bright : 1;
+    this.sun.color.set(key);
+    this.sun.intensity = sky ? power * this.bright : power;
     if (!this.now) return;
     const { box } = this.now, c = box.getCenter(new THREE.Vector3()), r = Math.max(0.01, box.getSize(new THREE.Vector3()).length() / 2);
-    this.sun.position.copy(c).addScaledVector(new THREE.Vector3(...l.from).normalize(), r * 4);
+    this.sun.position.copy(c).addScaledVector(new THREE.Vector3(...from).normalize(), r * 4);
     this.sun.target.position.copy(c);
     Object.assign(this.sun.shadow.camera, { left: -r * 1.6, right: r * 1.6, top: r * 1.6, bottom: -r * 1.6, near: r, far: r * 9 });
     this.sun.shadow.camera.updateProjectionMatrix();
@@ -211,6 +216,22 @@ export class View {
     this.backdrop();
   }
 
+  /** Change the light. A sky of the user's own is read first. */
+  async shine(name: string, sky: Sky | null, read: (id: string) => Promise<ArrayBuffer>) {
+    const asked = ++this.lit;
+    let next = sky && this.sky?.id === sky.id ? this.sky : null;
+    if (sky && !next) {
+      next = await read(sky.id).then(data => dome(sky, data, this.renderer.capabilities.maxTextureSize)).catch(e => { if (asked === this.lit) throw e; return null; });
+      if (asked !== this.lit) { next?.dispose(); return; }
+    }
+    const old = this.sky;
+    this.sky = next;
+    this.bright = sky?.power ?? 1;
+    this.setLight(name);
+    if (old !== next) old?.dispose();
+  }
+  brighten(power: number) { this.bright = power; this.setLight(this.light); }
+
   /** Stand the models on a floor of the user's own, or on the grid again. */
   async setFloor(floor: Floor | null, read: (id: string, part: string) => Promise<ArrayBuffer>) {
     const asked = ++this.asked;
@@ -238,12 +259,15 @@ export class View {
     this.setChannel(this.channel);
   }
   private backdrop() {
-    const { paper } = this, light = paper === 'light', dim = LIGHTS[this.light].back;
+    const { paper } = this, light = paper === 'light', dim = LIGHTS[this.light]?.back, sky = this.channel === 'final' && paper !== 'none' && this.sky?.id === this.light ? this.sky : null;
     const plain = { light: '#cdcdcd', dark: '#2a2a2a', review: '#4a4a4a' };
-    this.scene.background = paper === 'none' ? null : new THREE.Color((this.channel === 'final' ? dim : plain)[paper]);
+    this.scene.background = sky ? sky.picture : paper === 'none' ? null : new THREE.Color((this.channel === 'final' && dim ? dim : plain)[paper]);
     this.floor.material.opacity = light ? 0.22 : 0.36;
     this.grid.material.uniforms.ink.value.set(paper === 'dark' || this.light === 'dark' ? '#ffffff' : '#000000');
     this.grid.material.uniforms.strength.value = paper === 'none' ? 0 : light && this.light !== 'dark' ? 0.55 : paper === 'dark' ? 0.4 : 1;
+    if (!sky) return;
+    this.grid.material.uniforms.ink.value.set(sky.pale ? '#000000' : '#ffffff');
+    this.grid.material.uniforms.strength.value = 1;
   }
 
   /** Back to the opening angle, with the whole model in frame. */
@@ -345,7 +369,9 @@ export class View {
     this.kept.clear();
     this.now = null;
     this.asked++;
+    this.lit++;
     this.ground?.dispose();
+    this.sky?.dispose();
     this.around.dispose();
     this.controls.dispose();
     this.renderer.dispose();

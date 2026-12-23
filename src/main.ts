@@ -1,4 +1,4 @@
-import { desk, type Floors, type Folder, type Model, type Status } from './desk';
+import { desk, type Floors, type Folder, type Model, type Shot, type Skies, type Status } from './desk';
 import { Drafts } from './drafts';
 import { LIGHTS } from './lights';
 import { theme, type Theme } from './theme';
@@ -39,24 +39,44 @@ function drawList() {
   const list = $('list'), words = search.value.toLowerCase().split(/\s+/).filter(Boolean), at = list.scrollTop;
   const shown = (folder?.models ?? []).filter(m => words.every(w => `${m.id} ${m.title}`.toLowerCase().includes(w)));
   list.replaceChildren();
-  let group = '';
-  for (const m of shown) {
-    if (m.group !== group) list.append(make('h3', {}, group = m.group));
-    const url = pictures.get(m.id), fixed = isFinal(m.id);
-    const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
-    const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title)));
-    row.dataset.id = m.id;
-    if (!fixed) {
-      const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
-      box.onchange = () => pick(m, box.checked);
-      row.append(make('label', { title: 'Add to the review' }, box));
-    }
-    else row.append(make('i', { className: 'lock', role: 'img', title: 'Final', ariaLabel: 'Final' }));
-    list.append(row);
+  const groups = new Map<string, Model[]>(), closed = words.length ? new Set<string>() : folded();   // a search looks inside closed groups
+  for (const m of shown) groups.set(m.group, [...groups.get(m.group) ?? [], m]);
+  for (const [name, models] of groups) {
+    const title = name || (list.childElementCount ? 'Other' : ''), open = !title || !closed.has(name);
+    if (title) list.append(make('h3', {}, make('button', { ariaExpanded: String(open), onclick: () => fold(name) }, make('span', {}, title), make('small', {}, String(models.length)))));
+    if (open) list.append(...models.map(drawRow));
   }
   if (!shown.length) list.append(make('p', {}, folder?.models.length ? 'Nothing matches.' : 'There are no .glb files in this folder yet. They appear here as soon as they are saved.'));
   list.scrollTop = at;
   markRow();
+}
+
+function drawRow(m: Model) {
+  const url = pictures.get(m.id), fixed = isFinal(m.id);
+  const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
+  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => void show(m) }, pic, make('span', {}, m.title)));
+  row.dataset.id = m.id;
+  if (!fixed) {
+    const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
+    box.onchange = () => pick(m, box.checked);
+    row.append(make('label', { title: 'Add to the review' }, box));
+  }
+  else row.append(make('i', { className: 'lock', role: 'img', title: 'Final', ariaLabel: 'Final' }));
+  return row;
+}
+
+/** The groups that are closed, remembered for each folder. */
+function folded() {
+  try { return new Set<string>(JSON.parse(localStorage.getItem(`closed:${folder?.root}`) ?? '[]')); } catch { return new Set<string>(); }
+}
+
+function fold(name: string) {
+  const closed = folded();
+  if (!closed.delete(name)) closed.add(name);
+  localStorage.setItem(`closed:${folder?.root}`, JSON.stringify([...closed]));
+  if (search.value) search.value = '';
+  drawList();
+  [...$('list').querySelectorAll<HTMLElement>('h3 button')].find(b => b.firstChild?.textContent === (name || 'Other'))?.focus();   // the list was drawn again
 }
 
 function markRow(follow = false) {
@@ -102,7 +122,7 @@ async function show(m: Model, stay = false) {
     button('play').hidden = !facts.clips;
     press('play', false);
     const saved = drafts.get(m.id).view;
-    if (saved && !stay) { view.look(saved); drawTools(); }
+    if (saved && !stay) await recall(saved, () => current === m);
   } catch (e) {
     if (current !== m) return;
     $('trouble').textContent = `${m.title} could not be opened. ${why(e)}`;
@@ -178,6 +198,7 @@ async function photograph(ids: string[]) {
       try {
         lens.setChannel('final');
         await lens.show(id, () => desk.model(id));
+        await lens.shine(at?.light ?? 'studio', skyOf(at?.light), desk.sky).catch(() => lens.setLight('studio'));
         if (at) lens.look(at);
         shots.push(lens.picture(1280, 800));
       } catch { shots.push(null); console.warn(`No picture of ${m.id}`); }   // a broken file can be reviewed too
@@ -216,7 +237,7 @@ function enter(f: Folder) {
   if (other) { drafts = new Drafts(f.root); pictures.clear(); current = null; search.value = ''; say(''); }
   drawList();
   drawStatus(f);
-  if (other) void lay(floor()?.id ?? null); else drawFloor();
+  if (other) { void lay(floor()?.id ?? null); void shine(localStorage.getItem(`light:${f.root}`) ?? 'studio'); } else { drawFloor(); drawTools(); }
   const now = f.models.find(m => m.id === current?.id);
   if (!now) { if (f.models[0]) void show(f.models[0]); else clearScreen(); }
   else if (key(now) !== key(current!)) void show(now, true);
@@ -279,16 +300,68 @@ span.oninput = () => {
 };
 span.onblur = drawFloor;
 
+// ---- light
+
+const lamp = $<HTMLSelectElement>('light'), glow = $<HTMLInputElement>('power');
+const skyOf = (id = '') => folder?.skies.find(s => s.id === id) ?? null;
+
+/** Light the models with one of the lights of the app or a sky of the user's own, and remember it. */
+async function shine(light: string) {
+  if (!folder) return;
+  const key = `light:${folder.root}`;
+  localStorage.setItem(key, light);
+  try { await view.shine(light, skyOf(light), desk.sky); }
+  catch (e) {
+    say(`${skyOf(light)?.title} could not be used as a sky. ${why(e)}`);
+    localStorage.removeItem(key);
+    await view.shine('studio', null, desk.sky);
+  }
+  drawTools();
+}
+
+/** Go back to a saved view, with the sky it was saved in if that is still there. */
+async function recall(v: Shot, still = () => true) {
+  await view.shine(v.light, skyOf(v.light), desk.sky).catch(e => say(why(e)));
+  if (still()) view.look(v);
+  drawTools();
+}
+
+async function skies(from: Promise<Skies | null>) {
+  try {
+    const answer = await from;
+    if (answer && folder) { folder.skies = answer.skies; await shine(answer.chosen ?? 'studio'); } else drawTools();
+  } catch (e) { say(why(e)); drawTools(); }
+}
+
+lamp.onchange = () => {
+  const now = skyOf(view.light);
+  if (lamp.value === '+') void skies(desk.chooseSky());
+  else if (lamp.value === '-') { if (now) void skies(desk.removeSky(now.id)); }
+  else void shine(lamp.value);
+};
+glow.oninput = () => {
+  const now = skyOf(view.light), power = glow.valueAsNumber;
+  if (!now || !(power >= 0.01 && power <= 100)) return;
+  now.power = power;
+  view.brighten(power);
+  void desk.powerSky(now.id, power).catch(e => say(why(e)));
+};
+glow.onblur = drawTools;
+
 // ---- toolbar
 
 function press(id: string, on: boolean) { button(id).setAttribute('aria-pressed', String(on)); }
 function drawTools() {
-  $<HTMLSelectElement>('light').value = view.light;
+  const now = skyOf(view.light);
+  lamp.replaceChildren(
+    ...Object.entries(LIGHTS).map(([value, l]) => make('option', { value }, l.name)), ...(folder?.skies ?? []).map(s => make('option', { value: s.id }, s.title)),
+    make('hr'), make('option', { value: '+' }, 'Choose a sky…'), ...(now ? [make('option', { value: '-' }, `Forget ${now.title}`)] : []));
+  lamp.value = view.light;
+  $('dim').hidden = !now;
+  if (now && document.activeElement !== glow) glow.value = String(now.power);
   $<HTMLSelectElement>('channel').value = view.channel;
 }
-$('light').append(...Object.entries(LIGHTS).map(([value, l]) => make('option', { value }, l.name)));
 $('channel').append(...Object.entries(CHANNELS).map(([value, name]) => make('option', { value }, name)));
-$('light').onchange = () => view.setLight($<HTMLSelectElement>('light').value);
 $('channel').onchange = () => view.setChannel($<HTMLSelectElement>('channel').value);
 button('turn').onclick = () => press('turn', view.turning = !view.turning);
 button('play').onclick = () => press('play', view.playing = !view.playing);
@@ -301,7 +374,7 @@ note.oninput = () => {
   if (note.value.trim() && !drafts.has(current.id)) pick(current, true);
 };
 button('keep').onclick = () => { if (current) { drafts.set(current.id, { view: view.shot() }); pick(current, true); } };
-button('back').onclick = () => { const v = current && drafts.get(current.id).view; if (v) { view.look(v); drawTools(); } };
+button('back').onclick = () => { const v = current && drafts.get(current.id).view; if (v) void recall(v); };
 button('pick').onclick = () => { if (current) pick(current, !drafts.has(current.id)); };
 button('final').onclick = async () => {
   if (!current) return;
