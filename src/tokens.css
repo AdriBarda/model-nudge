@@ -2,8 +2,8 @@
 
 /* The design system. Everything in style.css is made from these.
 
-   Colour   Greys lean towards petrol. Amber is the one accent and stands for the review: what is ticked and the
-            button that sends it. Green means approved or connected. Red is not used, because a note is not an error.
+   Colour   Greys lean towards petrol. Amber is the one accent and stands for the review: what is ticked, the
+            button that sends it and the models that came back from it. Green means approved or connected. Red is not used, because a note is not an error.
             The 3D view behind the models is pure grey (lights.ts), so nothing tints what is being judged.
    Depth    ground < raised < hover < chosen. Areas are told apart by these steps, not by outlines.
    Space    4, 8, 12, 16 and 24 px.
@@ -15,6 +15,7 @@
   --quick: 120ms ease-out;
   --lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7V5a3 3 0 0 1 6 0v2' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3Crect x='2.75' y='6.75' width='10.5' height='7.5' rx='2'/%3E%3C/svg%3E");
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%237d8f94' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
+  --grip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 10' fill='none' stroke='%237d8f94' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 1 1 5l4 4m8-8 4 4-4 4'/%3E%3C/svg%3E");
 }
 
 :root, :root[data-theme=light] {

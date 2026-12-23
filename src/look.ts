@@ -116,6 +116,9 @@ export class Scenery {
 
   has(id: string) { return this.look.lights.some(l => l.id === id); }
   set shown(on: boolean) { this.root.visible = on; if (!on) this.scene.fog = null; else if (this.at.fog) this.scene.fog = new THREE.FogExp2(this.at.fog.color, this.at.fog.density); }
+  /** The clock of everything that moves. */
+  get time() { return this.shared.time.value as number; }
+  set time(t: number) { this.shared.time.value = t; }
   get sun() { return this.at.sun ?? { color: '#ffffff', power: 3, from: [0.5, 0.8, 0.5] as Three }; }
 
   /** The text of a shader with everything it may use. Errors then name the file and its line. */

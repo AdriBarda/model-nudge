@@ -1,6 +1,6 @@
 // Starts the real window on Windows, where WebView2 can be reached by a debugger, and counts what is right.
-import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -20,15 +20,29 @@ export const allow = { error: null, console: null, words: /(?:)/ };
 
 let program, browser;
 export async function open(...args) {
+  // A window that others cover stops drawing, and then a test waits for ever. These options keep it going.
+  const covered = '--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding';
   // Its own profile: the test neither sees nor touches the settings of the installed app.
-  program = spawn(app, args, { env: { ...process.env, ASSET_REVIEW_CONFIG: join(temp, 'config'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: 'inherit' });
-  browser = await until(() => puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }).catch(() => null), 30000);
+  const env = { ...process.env, ASSET_REVIEW_CONFIG: join(temp, 'config'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} ${covered}` };
+  // An antivirus may try out a program that was just built before it lets it start. That copy can take the port away from the real one.
+  for (let left = 3; ; left--) {
+    program = spawn(app, args, { env, stdio: 'inherit' });
+    browser = await until(() => puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }).catch(() => null), 20000);
+    if (browser) break;
+    const how = program.exitCode === null ? 'runs, but nobody answers on its port' : `ended with ${program.exitCode}`;
+    if (left === 1) throw new Error(`the app ${how}`);
+    console.log(`note: the app ${how}. Starting it again`);
+    await close();
+  }
   const page = await until(async () => (await browser.pages()).find(p => /tauri/.test(p.url())));
   page.on('pageerror', e => { if (!allow.error?.test(e.message)) ok('no error in the window', false, e.message); });
   page.on('console', m => { if (m.type() !== 'error') return; if (allow.console && allow.words.test(m.text())) allow.console.push(m.text()); else ok('nothing on the console', false, m.text()); });
   return page;
 }
-export async function close() { await browser?.disconnect(); const gone = new Promise(r => program.once('exit', r)); program.kill(); await gone; await sleep(400); }
+export async function close() { if (!program || program.exitCode !== null || program.signalCode) return; await browser?.disconnect(); const gone = new Promise(r => program.once('exit', r)); program.kill(); await gone; await sleep(400); }
+
+/** Run the command of the agents. */
+export const run = (...args) => new Promise(done => { run.last = execFile(cli, args, { encoding: 'utf8' }, (e, text, err) => done({ code: e ? e.code : 0, text, err })); });
 
 export const helpers = page => {
   const text = s => page.$eval(s, e => e.textContent), facts = () => page.$$eval('#facts dd', all => all.map(d => d.textContent));
@@ -38,6 +52,14 @@ export const helpers = page => {
     shown: () => until(async () => (await facts()).length > 2),
     look: async name => { if (out) await page.screenshot({ path: join(out, `${name}.png`) }); },
     pixels: () => page.$eval('#canvas', c => { const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d'); x.drawImage(c, 0, 0, 64, 64); return [...x.getImageData(0, 0, 64, 64).data]; }),
+    /** A picture from the disk, as small as `pixels`. */
+    small: async file => page.evaluate(async url => { const i = new Image(); i.src = url; await i.decode(); const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d'); x.drawImage(i, 0, 0, 64, 64); return [...x.getImageData(0, 0, 64, 64).data]; }, `data:image/jpeg;base64,${await readFile(file, 'base64')}`),
+    /** How much the two halves of a comparison differ, in the same instant. */
+    gap: () => page.evaluate(() => {
+      const [a, b] = ['#canvas', '#split canvas'].map(q => { const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d'); x.drawImage(document.querySelector(q), 0, 0, 64, 64); return x.getImageData(0, 0, 64, 64).data; });
+      return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
+    }),
+    compare: async () => { await page.click('#compare'); await until(() => page.$('#split:not([hidden]) canvas')); await sleep(300); },
   };
 };
 export const differ = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;

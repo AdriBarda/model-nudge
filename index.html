@@ -13,6 +13,8 @@
       <button id="open" class="plain" title="Open another folder">Open…</button>
     </header>
     <input id="search" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" spellcheck="false">
+    <button id="work" title="Go to it" hidden><span></span><small></small><progress aria-label="Finished models"></progress></button>
+    <button id="ready" title="Go to the next one" hidden></button>
     <div id="list"></div>
     <fieldset id="theme" class="switch">
       <legend>Theme</legend>
@@ -22,8 +24,11 @@
     </fieldset>
   </aside>
 
-  <main>
+  <main id="stage">
     <canvas id="canvas" aria-label="3D view of the model"></canvas>
+    <div id="split" hidden>
+      <div id="line" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100"><span>Before</span><span>After</span></div>
+    </div>
     <p id="trouble" role="alert" hidden></p>
     <div id="tools" role="toolbar" aria-label="View">
       <label title="What lights the model and stands behind it">Light <select id="light"></select></label>
@@ -36,6 +41,7 @@
       <button id="play" class="plain" aria-pressed="false" hidden>Animate</button>
       <button id="person" class="plain" aria-pressed="false" title="A figure 1.8 m tall">Scale</button>
       <button id="frame" class="plain" title="Show the whole model (F)">Frame</button>
+      <button id="compare" class="plain" aria-pressed="false" title="Next to the version you last sent" hidden>Compare</button>
     </div>
   </main>
 
@@ -46,6 +52,7 @@
       <dl id="facts"></dl>
       <p id="locked"><i class="lock"></i>Final. It stays out of reviews.</p>
       <button id="final"></button>
+      <button id="swap" hidden></button>
     </section>
     <section id="write">
       <label for="note">What should change?</label>

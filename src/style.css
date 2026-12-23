@@ -25,7 +25,7 @@ button.plain:hover:not(:disabled) { background: var(--hover); }
 button.main { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.main:hover { background: var(--accent-hover); }
 button.main:disabled { background: var(--raised); color: var(--faint); }
-button[aria-pressed=true], button[aria-pressed=true]:hover { background: var(--text); color: var(--ground); }
+button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { background: var(--text); color: var(--ground); }
 select { appearance: none; min-height: 32px; padding: 4px 28px 4px 10px; cursor: pointer; background: var(--raised) var(--chevron) right 9px center / 10px no-repeat; }
 select:hover { background-color: var(--hover); }
 option { background: var(--ground); color: var(--text); }
@@ -63,10 +63,31 @@ input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; marg
 .row + .row { margin-top: 2px; }
 .row:hover { background: var(--raised); }
 .row.now { background: var(--chosen); }
-.row > button { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
+.row > button { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
 .pic { display: block; width: 44px; height: 44px; border-radius: 6px; background: var(--tile); object-fit: cover; }
 .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row small { font-size: 12px; color: var(--muted); }
+.row em { display: block; margin-top: -2px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-style: normal; line-height: 1.35; color: var(--muted); }
+.row em:empty { display: none; }
+.row em.ping, .row em.on { color: var(--text); font-weight: 600; }
+.mark { position: relative; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.row .mark { position: absolute; top: 2px; left: 40px; width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--ground); }
+.mark.ping { background: var(--accent); }
+.mark.on { background: var(--ground); border: 2.5px solid var(--accent); border-top-color: transparent; animation: turn 1.1s linear infinite; }
+.row .mark.on { width: 14px; height: 14px; }
+.mark.wait { box-shadow: inset 0 0 0 2px var(--faint); }
+.row .mark.wait { display: none; }   /* its row says it in words */
+@keyframes turn { to { rotate: 1turn; } }
+.mark.ping::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: ping 1.4s ease-out infinite; }
+@keyframes ping { 70%, to { scale: 2.6; opacity: 0; } }
+#work { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; padding: 8px 12px 10px; text-align: left; }
+#work span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#work small { font-size: 12px; color: var(--muted); }
+progress { grid-column: 1 / -1; appearance: none; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: var(--chosen); }
+progress::-webkit-progress-bar { background: var(--chosen); }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 2px; transition: width .4s ease-out; }
+#ready { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+#ready::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .lock { display: block; flex: none; width: 16px; height: 16px; background: var(--good); mask: var(--lock) center / contain no-repeat; }
 .row > .lock { margin: 0 11px; }
 .row label { display: grid; place-items: center; width: 38px; height: 44px; cursor: pointer; }
@@ -75,6 +96,16 @@ input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; marg
 main { position: relative; min-width: 0; min-height: 0; margin: 8px 0; border-radius: 12px; overflow: hidden; background: var(--view); }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 main:has(canvas:focus-visible) { outline: 2px solid var(--focus); }
+#split { position: absolute; inset: 0; pointer-events: none; }
+#split canvas { clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+#line { position: absolute; inset-block: 0; left: var(--at); width: 24px; translate: -50%; cursor: ew-resize; touch-action: none; pointer-events: auto; }
+#line::before { content: ""; position: absolute; inset-block: 0; left: 11px; width: 2px; background: var(--text); }
+#line::after { content: ""; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; translate: -50% -50%; border-radius: 50%; background: var(--ground) var(--grip) center / 18px no-repeat; box-shadow: var(--lift); }
+#line:focus-visible { outline: none; }
+#line:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
+#line span { position: absolute; top: 12px; padding: 2px 8px; font-size: 12px; background: var(--ground); border-radius: 6px; box-shadow: var(--lift); }
+#line span:first-child { right: 24px; }
+#line span:last-child { left: 24px; }
 #trouble { position: absolute; inset: 0; display: grid; place-content: center; padding: 48px; text-align: center; background: var(--ground); user-select: text; }
 #tools { position: absolute; left: 50%; bottom: 12px; translate: -50%; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); padding: 4px; overflow-x: auto; white-space: nowrap; background: var(--ground); border-radius: 12px; box-shadow: var(--lift); }
 @media (min-width: 1200px) { #tools { flex-wrap: wrap; justify-content: center; width: max-content; } }   /* a small window scrolls it instead */
@@ -92,6 +123,7 @@ main:has(canvas:focus-visible) { outline: 2px solid var(--focus); }
 #facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; }
 #facts dt { color: var(--muted); }
 #facts dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; user-select: text; }
+#facts span { display: inline-block; }   /* a line ends between before and after, not inside one of them */
 #locked { display: flex; align-items: center; gap: 8px; color: var(--good); }
 #write > label { font-weight: 600; margin-bottom: -4px; }
 textarea { display: block; min-height: 96px; resize: vertical; }
@@ -119,4 +151,4 @@ body.empty #welcome { height: 100%; display: grid; place-content: center; justif
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--chosen); border-radius: 4px; }
-@media (prefers-reduced-motion: reduce) { :root { --quick: 0s; } }
+@media (prefers-reduced-motion: reduce) { :root { --quick: 0s; } .mark.ping::after, .mark.on { animation: none; } }

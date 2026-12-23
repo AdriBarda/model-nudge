@@ -10,7 +10,7 @@ This text is for the agent that writes the look.
 2. Write `look/look.json` and its `.glsl` files in the project. Copy formulas and numbers from the game instead of guessing them.
 3. Add `"look": "look/look.json"` to `asset-review.json`. Keep what is there. Without that file, create it with only this setting.
 4. Ask the person to open the folder in Asset Review. The window follows every change you save. A few frames later it writes `.asset-review/look.log`, with the mistakes by file and line, or `The look works.`. It then also writes `.asset-review/look.jpg`, a picture of the model on screen.
-5. Compare that picture with one of the game, taken in the same light, and correct the look until they agree. Try it with models of every kind of material.
+5. Compare that picture with one of the game, taken in the same light, and correct the look until they agree. Try it with models of every kind of material: `asset-review picture <model> --light "<name>"` gets a picture of any of them from the open window, without changing what the person sees. `--help` has the other angles.
 
 Do not change the game or the models for this.
 

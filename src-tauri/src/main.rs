@@ -5,15 +5,16 @@
 //!
 //! `beside:` addresses give it the textures of a model, and only files inside the open folder.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use asset_review_core::{is_part, Choice, Floor, Item, Look, Model, Project, Sky, FORMATS, PANORAMAS, PICTURES};
+use asset_review_core::{is_part, Ask, Before, Choice, Floor, Item, Look, Model, Project, Shot, Sky, Work, FORMATS, PANORAMAS, PICTURES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
-use tauri::{http, ipc::Response, webview::PageLoadEvent, window::Color, AppHandle, Emitter, Manager, State, Theme, WebviewWindow};
+use tauri::{http, ipc::Response, webview::PageLoadEvent, window::Color, AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 struct Open {
@@ -23,6 +24,21 @@ struct Open {
 
 #[derive(Default)]
 struct Desk(Mutex<Option<Open>>);
+
+/// Pictures that agents want and that the window has not begun yet.
+#[derive(Default)]
+struct Asks(Mutex<Vec<Ask>>);
+
+impl Asks {
+    fn lock(&self) -> MutexGuard<'_, Vec<Ask>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// The window will not take any more pictures of this folder.
+    fn drop(&self, project: &Project) {
+        self.lock().clear();
+        project.drop_asks();
+    }
+}
 
 /// --ground in src/tokens.css, seen for a moment while the window is resized.
 const LIGHT: Color = Color(241, 247, 249, 255);
@@ -52,6 +68,8 @@ struct Folder {
     /// Where the models are, from the open folder.
     base: String,
     models: Vec<Model>,
+    /// What the models were like when they were last sent, for those that have changed since.
+    before: BTreeMap<String, Before>,
     floors: Vec<Floor>,
     skies: Vec<Sky>,
     /// A look that cannot be read does not keep the folder from opening.
@@ -64,23 +82,28 @@ struct Folder {
 #[derive(Serialize)]
 struct Status {
     finals: Vec<String>,
+    /// Finished by an agent, and not looked at yet.
+    ready: Vec<String>,
+    work: Work,
     listening: bool,
     queued: usize,
 }
 
 fn status_of(p: &Project) -> Answer<Status> {
-    Ok(Status { finals: p.finals().map_err(say)?.into_iter().collect(), listening: p.listening(), queued: p.queued().map_err(say)? })
+    Ok(Status { finals: p.finals().map_err(say)?.into_iter().collect(), ready: p.ready(), work: p.work().map_err(say)?, listening: p.listening(), queued: p.queued().map_err(say)? })
 }
 
 fn describe(p: &Project) -> Answer<Folder> {
     let look = p.look().map_err(say);
+    let models = p.models().map_err(say)?;
     Ok(Folder {
         root: p.root().into(),
         title: p.title(),
         choices: p.settings.choices.clone(),
         formats: p.settings.formats.clone(),
         base: p.base(),
-        models: p.models().map_err(say)?,
+        before: p.befores(&models),
+        models,
         floors: p.floors().map_err(say)?,
         skies: p.skies().map_err(say)?,
         status: status_of(p)?,
@@ -90,13 +113,21 @@ fn describe(p: &Project) -> Answer<Folder> {
 }
 
 /// Tell the window when models, their parts or the settings change on disk, once things calm down.
-/// The message says whether parts did, such as textures.
+/// The message says whether parts did, such as textures. Another one says at once that an agent wants pictures.
 fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
     let (send, changes) = std::sync::mpsc::channel::<bool>();
+    let (window, asked) = (app.clone(), project.clone());
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         let Ok(event) = event else { return };
         if event.kind.is_access() {
             return;
+        }
+        if event.paths.iter().any(|p| p.extension().is_some_and(|e| e == "json") && p.parent().is_some_and(|d| d.ends_with(".asset-review/asks"))) {
+            let asks = asked.take_asks(); // here, because the window may be busy with a model
+            if !asks.is_empty() {
+                window.state::<Asks>().lock().extend(asks);
+                let _ = window.emit("asked", ());
+            }
         }
         for path in event.paths.iter().filter(|p| !p.components().any(|c| c.as_os_str() == ".asset-review")) {
             let ending = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
@@ -128,6 +159,7 @@ fn memory(app: &AppHandle) -> Option<PathBuf> {
 fn open(app: &AppHandle, folder: &Path) -> Answer<Folder> {
     let project = Project::open(folder).map_err(say)?;
     let answer = describe(&project)?;
+    project.tidy(&answer.models);
     if let Some(file) = memory(app) {
         let _ = file.parent().map(std::fs::create_dir_all);
         let _ = std::fs::write(file, project.root().to_string_lossy().as_bytes()); // only a convenience
@@ -136,7 +168,8 @@ fn open(app: &AppHandle, folder: &Path) -> Answer<Folder> {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title(&format!("{} · Asset Review", project.title()));
     }
-    *app.state::<Desk>().lock() = Some(Open { project, _watcher: watcher });
+    let last = app.state::<Desk>().lock().replace(Open { project, _watcher: watcher });
+    last.inspect(|o| app.state::<Asks>().drop(&o.project));
     Ok(answer)
 }
 
@@ -149,7 +182,8 @@ async fn choose_folder(app: AppHandle) -> Answer<Option<Folder>> {
 /// The folder given on the command line, or the one from last time.
 #[tauri::command]
 async fn first_folder(app: AppHandle) -> Answer<Option<Folder>> {
-    if app.state::<Desk>().lock().is_some() {
+    if let Ok(project) = app.state::<Desk>().project() {
+        app.state::<Asks>().drop(&project);
         return reload(app.state()).map(Some); // the window was reloaded
     }
     if let Some(given) = std::env::args_os().nth(1) {
@@ -182,6 +216,18 @@ fn read_model(desk: State<Desk>, id: String) -> Answer<Response> {
 }
 
 #[tauri::command(async)]
+fn read_before(desk: State<Desk>, id: String) -> Answer<Response> {
+    desk.project()?.read_before(&id).map(Response::new).map_err(say)
+}
+
+/// The user prefers the version that was sent, or the new one after all. This is the only thing here that changes a model.
+#[tauri::command(async)]
+fn swap_before(desk: State<Desk>, id: String) -> Answer<Folder> {
+    desk.project()?.swap_before(&id).map_err(say)?;
+    reload(desk)
+}
+
+#[tauri::command(async)]
 fn read_thumb(desk: State<Desk>, id: String) -> Answer<Option<String>> {
     let p = desk.project()?;
     Ok(p.read_thumb(&p.model(&id).map_err(say)?).map(|d| format!("data:image/png;base64,{}", STANDARD.encode(d))))
@@ -205,6 +251,33 @@ fn set_final(desk: State<Desk>, id: String, on: bool) -> Answer<Status> {
     status_of(&p)
 }
 
+/// The user has looked at a model that an agent finished.
+#[tauri::command(async)]
+fn see(desk: State<Desk>, id: String) -> Answer<Status> {
+    let p = desk.project()?;
+    p.see(&id).map_err(say)?;
+    status_of(&p)
+}
+
+/// The pictures that agents want.
+#[tauri::command(async)]
+fn take_asks(asks: State<Asks>) -> Vec<Ask> {
+    std::mem::take(&mut *asks.lock())
+}
+
+#[tauri::command(async)]
+fn read_draft(desk: State<Desk>, name: String) -> Answer<Response> {
+    desk.project()?.read_draft(&name).map(Response::new).map_err(say)
+}
+
+/// A picture and what it shows, or what went wrong.
+#[tauri::command(async)]
+fn answer_ask(desk: State<Desk>, name: String, image: Option<String>, shot: Option<Shot>, trouble: Option<String>) -> Answer<()> {
+    let image = image.as_deref().map(picture).transpose()?;
+    let answer = image.as_deref().zip(shot).ok_or(trouble.unwrap_or("The app could not take the picture".into()));
+    desk.project()?.answer(&name, answer).map_err(say)
+}
+
 #[derive(Deserialize)]
 struct Draft {
     #[serde(flatten)]
@@ -222,7 +295,9 @@ fn send_review(desk: State<Desk>, drafts: Vec<Draft>) -> Answer<Status> {
 
 #[tauri::command(async)]
 fn review_text(desk: State<Desk>, items: Vec<Item>) -> Answer<String> {
-    Ok(desk.project()?.text(&items))
+    let p = desk.project()?;
+    p.hand_over(items.iter().map(|i| i.id.as_str())); // it goes to an agent, like a review that is sent
+    Ok(p.text(&items))
 }
 
 /// The command that was built next to this program, or its name if there is none.
@@ -352,7 +427,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Desk::default())
-        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, read_look_model, look_guide, report_look])
+        .manage(Asks::default())
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_before, swap_before, read_thumb, write_thumb, set_final, see, take_asks, read_draft, answer_ask, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, read_look_model, look_guide, report_look])
         .register_asynchronous_uri_scheme_protocol("beside", |context, request, answer| {
             let app = context.app_handle().clone();
             std::thread::spawn(move || answer.respond(beside(&app, request.uri().path())));
@@ -363,6 +439,11 @@ fn main() {
                 let _ = view.window().show();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("the window could not be opened");
+        .build(tauri::generate_context!())
+        .expect("the window could not be opened")
+        .run(|app, event| {
+            if let (RunEvent::Exit, Ok(project)) = (event, app.state::<Desk>().project()) {
+                app.state::<Asks>().drop(&project);
+            }
+        });
 }
