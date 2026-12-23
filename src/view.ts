@@ -89,8 +89,19 @@ export class View {
   turning = false;
   playing = false;
 
-  constructor(private canvas: HTMLCanvasElement, private keep = 4) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  /** The graphics process may still be starting or recovering, so ask more than once. */
+  static async open(canvas: HTMLCanvasElement, keep = 4) {
+    for (let left = 8; left; left--) {
+      const context = canvas.getContext('webgl2', { alpha: true, antialias: true, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+      if (context) return new View(canvas, context, keep);
+      await new Promise(r => setTimeout(r, 400));
+    }
+    throw new Error('3D graphics could not start. Close other programs that use the graphics card, or update its driver, and open the app again.');
+  }
+
+  private constructor(private canvas: HTMLCanvasElement, context: WebGL2RenderingContext, private keep: number) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, context });
+    canvas.addEventListener('webglcontextrestored', () => { this.stale = true; });
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.NeutralToneMapping;   // made to keep the colours of a material as they are
     this.around = new Surroundings(this.renderer);
