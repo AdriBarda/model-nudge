@@ -136,9 +136,10 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 
 **Decide sobre los triángulos.** Cada nota le dice al agente si puede reducirlos. Marca **Reduce triangles** cuando un modelo pese demasiado. Puedes [cambiar esta casilla por las tuyas](#8-prepara-la-carpeta-de-tu-proyecto).
 
-Dos cosas que conviene saber:
+Tres cosas que conviene saber:
 
 - Si marcas un modelo en la lista sin abrirlo, no se guarda ningún ángulo. El agente recibe una imagen desde el ángulo habitual.
+- **Send** envía todos los modelos marcados, cada uno con su nota. Para dejar uno para más tarde, desmárcalo. Su nota se conserva.
 - Las notas sin enviar siguen ahí cuando vuelves a abrir la app. Si las enviaste demasiado pronto, **Keep the notes** las recupera tras el envío, pero no retira la review.
 
 ## 6. Bloquea los modelos terminados

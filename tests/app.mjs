@@ -166,12 +166,21 @@ await finish(async () => {
   ok('the command answers in JSON', json.length === 1 && json[0].items.length === 2);
   ok('nothing is delivered twice', (await run('next', work, '--now')).text === '');
 
+  const turn = async id => { await page.click(`[data-id="${id}"] button`); await shown(); }, written = () => page.$eval('#note', e => e.value);
+  await turn('furniture/desk_lamp.glb'); await page.type('#note', 'Shorter arm.'); await tick('furniture/desk_lamp.glb');   // written, but left for later
   await page.click('[data-id="furniture/three_legged_stool.glb"] button'); await shown(); await page.select('#channel', 'final'); await page.select('#light', own[0][0]); await sleep(600);
   await until(async () => !/waiting/.test(await text('#agent')));   // the last review has left
   await page.type('#note', 'Darker wood.'); await page.click('#go');
   ok('a review in a sky is sent', await until(async () => /1 review is waiting/.test(await text('#agent'))));
   const outside = (await run('next', work, '--now')).text; ok('and names it', /, Aurora night light, final channel/.test(outside), outside);
   if (out) await copyFile(/picture: (.+)/.exec(outside)[1], join(out, 'sent-sky.jpg'));
+  ok('a model left for later is not sent', /Darker wood/.test(outside) && !/Shorter arm/.test(outside), outside);
+  ok('the note that was sent is cleared', await until(async () => await written() === ''), await written());
+  await turn('furniture/desk_lamp.glb'); ok('the note left for later stays', await written() === 'Shorter arm.' && await text('#go') === 'Nothing to send', await written());
+  await page.type('#note', ' Thinner too.'); await page.click('#said button'); const both = [await written(), await text('#go')];
+  await turn('furniture/three_legged_stool.glb'); both.push(await written());
+  ok('and bringing back what was sent does not touch it', both[0].includes('Thinner too.') && both[1] === 'Send 2 models' && both[2] === 'Darker wood.', both);
+  await tick('furniture/desk_lamp.glb'); await tick('furniture/three_legged_stool.glb');
   await page.select('#light', '-'); ok('a sky can be forgotten', await until(async () => await page.$eval('#light', e => e.value) === 'studio' && JSON.parse(await readFile(book, 'utf8')).length === 1));
 
   // Files change under the window

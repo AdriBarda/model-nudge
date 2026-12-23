@@ -224,7 +224,7 @@ async function send() {
   try {
     const shots = await photograph(items.map(i => i.id));
     drawStatus(await desk.send(items.map((item, i) => ({ ...item, image: shots[i] }))));
-    const undo = drafts.clear();
+    const undo = drafts.clear(items.map(i => i.id));
     say('Sent. ', make('button', { onclick: () => { undo(); say(''); drawList(); drawPanel(); } }, 'Keep the notes'));
   } catch (e) { say(`Not sent. ${why(e)}`); }
   sending = false;
