@@ -353,11 +353,6 @@ export class View {
     const list = (v: THREE.Vector3) => v.toArray().map(n => +n.toFixed(4)) as [number, number, number];
     return { light: this.light, channel: this.channel, camera: list(this.camera.position), target: list(this.controls.target) };
   }
-  /** Where the camera is, for a program that shows the same. */
-  eye() {
-    const { camera, target } = this.shot();
-    return { camera, target, fov: this.camera.fov };
-  }
   look(s: Shot) {
     if (this.channel !== s.channel) this.setChannel(s.channel);
     if (this.light !== s.light) this.setLight(s.light);

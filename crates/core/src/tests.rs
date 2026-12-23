@@ -317,59 +317,6 @@ fn parts_are_found_near_the_model_and_nowhere_else() {
 }
 
 #[test]
-fn a_viewer_gets_paths_and_follows() {
-    let f = Folder::new();
-    f.put("a chair.glb", "").put(SETTINGS, r#"{"viewer":{"command":["tools/show","--view={view}","{model}"]}}"#);
-    let p = f.open();
-    let viewer = p.settings.viewer.clone().unwrap();
-    assert!(viewer.follows() && viewer.label == "View in engine");
-    let command = p.viewer_command("a chair.glb").unwrap();
-    assert_eq!(Path::new(command.get_program()), p.root().join("tools/show"));
-    let words: Vec<_> = command.get_args().map(|w| w.to_string_lossy().into_owned()).collect();
-    assert_eq!(words, [format!("--view={}", p.root().join(".asset-review").join("view.json").display()), p.root().join("a chair.glb").display().to_string()]);
-    assert!(p.viewer_command("../x.glb").is_err());
-
-    let mut eye = Eye { id: "a chair.glb".into(), modified: 7, camera: [1.0, 2.0, 3.0], target: [0.0; 3], fov: 32.0 };
-    p.show(&eye, 2).unwrap();
-    let file = p.root().join(".asset-review/view.json");
-    let seen: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!((&seen["camera"][2], &seen["front"], &seen["modified"]), (&3.0.into(), &2.into(), &7.into()));
-    assert_eq!(seen["model"], p.root().join("a chair.glb").display().to_string());
-    eye.fov = f64::NAN;
-    assert!(p.show(&eye, 2).is_err());
-    p.hide();
-    assert!(!file.exists());
-
-    f.put(SETTINGS, r#"{"viewer":{"label":"Play","command":["engine","{model}"]}}"#);
-    let p = f.open();
-    assert_eq!(p.viewer_command("a chair.glb").unwrap().get_program(), "engine");
-    assert!(!p.settings.viewer.unwrap().follows());
-    f.put(SETTINGS, r#"{"viewer":{"command":[]}}"#);
-    assert!(Project::open(&f.0).is_err());
-}
-
-#[test]
-fn a_viewer_that_reads_all_the_time_misses_nothing() {
-    let f = Folder::new();
-    f.put("a.glb", "");
-    let p = f.open();
-    let eye = |n: u64| Eye { id: "a.glb".into(), modified: n, camera: [0.0; 3], target: [0.0; 3], fov: 32.0 };
-    p.show(&eye(0), 0).unwrap();
-    let file = p.root().join(".asset-review/view.json");
-    let reader = std::thread::spawn(move || loop {
-        let Ok(text) = fs::read_to_string(&file) else { continue };
-        let seen: serde_json::Value = serde_json::from_str(&text).expect("never half a file");
-        if seen["modified"] == 300 {
-            break;
-        }
-    });
-    for n in 1..=300 {
-        p.show(&eye(n), 0).unwrap();
-    }
-    reader.join().unwrap();
-}
-
-#[test]
 fn a_look_is_read_with_its_shaders() {
     let f = Folder::new();
     f.put("a.glb", "").put("art/look/look.json", r#"{"sky":"sky.glsl","lights":[{"name":"Dusk"},{"name":"Noon"}]}"#).put("art/look/sky.glsl", "vec3 sky(vec3 d) { return d; }").put("art/look/hills.glb", "hills").put("art/look/notes.txt", "");

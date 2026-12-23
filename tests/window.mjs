@@ -28,10 +28,7 @@ export async function open(...args) {
   page.on('console', m => { if (m.type() !== 'error') return; if (allow.console && allow.words.test(m.text())) allow.console.push(m.text()); else ok('nothing on the console', false, m.text()); });
   return page;
 }
-export const stop = async kill => { await browser?.disconnect(); const gone = new Promise(r => program.once('exit', r)); kill(); await gone; await sleep(400); };
-export const close = () => stop(() => program.kill());
-/** As the button in the frame of the window does it. */
-export const quit = () => stop(() => spawn('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${program.pid}).CloseMainWindow()`], { stdio: 'ignore' }));
+export async function close() { await browser?.disconnect(); const gone = new Promise(r => program.once('exit', r)); program.kill(); await gone; await sleep(400); }
 
 export const helpers = page => {
   const text = s => page.$eval(s, e => e.textContent), facts = () => page.$$eval('#facts dd', all => all.map(d => d.textContent));

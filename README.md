@@ -187,24 +187,6 @@ With only a sky and a ground, there is no fog, movement, particles or colour gra
 
 A look has all of those, but not effects that need the whole picture of the engine, such as global illumination or volumetric fog.
 
-### Open it in your engine
-
-If you have a program that shows a model in your engine, the app can start it and keep it in step. Name it in the settings:
-
-```json
-{ "viewer": { "label": "View in engine", "command": ["godot", "--path", "/home/me/asset-review/viewers/godot", "--", "{view}"] } }
-```
-
-A button with that label appears next to the model. `{model}` stands for the path of the model, `{folder}` for the open folder and `{view}` for `.asset-review/view.json`. With `{view}`, the program should read that file again whenever it changes, and close when it is gone:
-
-```json
-{ "model": "/home/me/models/lamp.glb", "id": "lamp.glb", "modified": 1767225600000, "camera": [1.2, 0.9, 2.1], "target": [0, 0.5, 0], "fov": 32, "front": 1 }
-```
-
-Positions are in metres, Y up. `modified` grows when the model changes, and `front` when the button is pressed again. Without `{view}`, the program starts again for each model. What it prints goes to `.asset-review/viewer.log`.
-
-[`viewers/godot`](viewers/godot/viewer.gd) is an example for Godot 4 that opens `.glb`, `.gltf`, `.vrm` and `.fbx`. Other engines need one of their own.
-
 ## Formats
 
 | Files | Notes |
@@ -248,7 +230,6 @@ Put an `asset-review.json` in the folder you open. Everything in it is optional,
 | `groups` | How the list is divided, in this order | One group for each subfolder |
 | `formats` | Endings of the files to list | [All it can read](#formats) |
 | `look` | The file with [the look of your game](#let-your-agent-do-it), such as `look/look.json`. Models in its folder are not listed | The lights of the app |
-| `viewer` | [A program of yours](#open-it-in-your-engine) that shows the model | No button |
 | `choices` | The ticks next to each note. The agent gets the `on` or the `off` text of every one | **Reduce triangles** |
 
 `groups` puts models together without moving their files. Write their names without the ending. A `*` stands for anything, and a name with a `/` is a path from the folder with the models. A model goes to the first group that has it. The rest are listed after the groups, by subfolder.
@@ -270,7 +251,6 @@ The app keeps its files in `.asset-review`, inside the folder you open. Commit `
 | `thumbs/` | The pictures in the list of models |
 | `listening` | Only there while an agent waits |
 | `look.log`, `look.jpg` | How the look came out, for the agent that writes it |
-| `view.json`, `viewer.log` | What the window shows, for your own viewer, and what that program printed |
 
 The app never empties `done`, `pictures` or `thumbs`. You can delete them. It makes the pictures in the list again when it needs them.
 
@@ -279,10 +259,9 @@ Notes you have not sent, the theme and the light and floor in use are kept with 
 ## Security
 
 - The app opens no port and makes no requests of its own. A content security policy blocks them in the window.
-- The window can only call the commands in [`src-tauri/src/main.rs`](src-tauri/src/main.rs). They read the folder you picked and the floors and skies you chose. They write only inside `.asset-review`, except for the path of the last folder and the viewers you allowed, which go into the settings folder of the app.
+- The window can only call the commands in [`src-tauri/src/main.rs`](src-tauri/src/main.rs). They read the folder you picked and the floors and skies you chose. They write only inside `.asset-review`, except for the path of the last folder, which goes into the settings folder of the app.
 - Models may name textures in other files. The window gets them only from inside the open folder.
 - A look is made of shaders and numbers. It can draw, but not read files or start anything.
-- The only program the app can start is the `viewer` in the settings of a folder. It asks you first, shows the command, and asks again if the command changes.
 - Any program that can write to the folder can also leave a review there. Treat a review as a request to change models, never as permission for anything else.
 
 ## Limits
