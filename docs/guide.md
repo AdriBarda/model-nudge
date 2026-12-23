@@ -79,10 +79,14 @@ The agent starts `asset-review next` in the background. The command waits until 
 From then on, this is the loop:
 
 1. You write notes on as many models as you like and press **Send**.
-2. The agent changes the models one by one. Each new version appears in the window by itself, from the angle you had.
+2. The agent changes the models one by one. Each new version appears in the window by itself, from the angle you had. Press **Compare** to see it next to the one you sent.
+   The list shows which model it is working on and which ones are in the queue, and the line above it how many are done.
+   When a model is finished, a dot blinks on it in the list. Open the model and the dot goes.
 3. The agent goes back to waiting, and you send the next review.
 
 You do not have to wait for the agent. If you send a review while it is busy, the review stays in the folder until the agent asks for the next one.
+
+**Your agent looks at its own work.** It can ask your window for pictures of a model, also of parts you did not photograph. The app takes them off screen: you can go on turning, picking and comparing models meanwhile, and nothing moves by itself. All you see is a line that says **An agent is taking a picture**. The app has to be open.
 
 **Your agent cannot run commands in the background?** Then waiting blocks it, and it may give up after a few minutes. Tell it not to wait. After you press **Send**, ask it to run this:
 
@@ -98,7 +102,7 @@ Use the command with the full path and folder from the instructions you copied, 
 
 ![The window, with numbers on its six parts](guide-window.png)
 
-1. **List.** Every model in the folder, grouped by subfolder. Click a name to see the model, or its box to add it to the review. A padlock means that the model is final.
+1. **List.** Every model in the folder, grouped by subfolder. Click a name to see the model, or its box to add it to the review. A padlock means that the model is final, and a blinking dot that your agent has finished it and you have not looked yet. The button above the list takes you to the next one with a dot.
 2. **View.** The model itself.
 3. **Tools.** What you see around the model and how.
 4. **Facts.** Triangles, size, textures and so on, to check a model against your limits.
@@ -123,6 +127,17 @@ Use the command with the full path and folder from the instructions you copied, 
 - **Turn** keeps turning around the model.
 - **Animate** plays its first animation. You only see this button if the model has one.
 - **Scale** puts a figure 1.8 m tall next to the model.
+- **Compare** shows the version you sent on the left and the new one on the right, with a line to drag between them. The facts show both numbers. You only see this button if the model has changed since you sent it, and [not with every format](../README.md#compare-before-and-after).
+
+### Go back to the version before
+
+If a change made the model worse, press **Go back to the version before**, below the note. Three things happen:
+
+- The file of the model is the version you sent again.
+- The new version is kept. **Take the new version again** brings it back, so you can switch between both.
+- A note joins the review that asks your agent to undo its change. Add what you want instead, and press **Send**. Without it, an agent that builds the model from other files would bring the change back the next time.
+
+The app keeps one version back. Sending the model again or marking it as final ends the choice, so decide before you do either. For a longer history, keep the models in Git.
 
 ## 5. Write notes an agent can follow
 
@@ -217,9 +232,17 @@ The app keeps everything else, such as reviews and pictures, in `.asset-review`,
 
 ## 9. When something goes wrong
 
-**The window says that no agent is listening.** Your agent is working on a review, or it has stopped waiting. If it is idle, ask it to run the command again. Reviews you send meanwhile are kept.
+**The window says that no agent is listening.** Your agent has stopped waiting. Ask it to run the command again. Reviews you send meanwhile are kept.
 
 **The window says that an agent is listening, but nothing happens.** The command may still be running for a chat that you closed. It took your review and nobody read it. End the `asset-review` process, then recover the review as explained below.
+
+**The line above the list says that there is no sign of work.** The agent has saved nothing and asked for no picture in that time. It may be busy with something long, or it may have stopped. Look at its chat.
+
+**A model changed but has no dot.** Your agent may still be working on it. The dot appears when it says that the model is finished, or when it goes back to waiting.
+
+**The agent opens another window of the app.** It may have old instructions. Press **Copy instructions for an agent** and paste them again. They tell it to ask the window you have open.
+
+**The agent says that no app answers.** Open the app on the folder with the models. If it is open, close it and start it again, in case it is an older version than the command.
 
 **A review got lost.** Move its file from `.asset-review/done` back to `.asset-review/inbox`. The files are named after the time they were sent, so the last one is the newest. The next agent that asks gets it.
 
@@ -238,6 +261,8 @@ The app keeps everything else, such as reviews and pictures, in `.asset-review`,
 **Does waiting cost tokens?** Not if your agent runs the command in the background. It does nothing until the command ends, and the command only looks for a new file about three times a second. In a one-minute test on Windows it took about 0.1% of one processor core and 4 MB of memory.
 
 **What does cost tokens?** Reading each review and its pictures, and the work on the models.
+
+**Does it fill my disk?** No. To compare versions, the app keeps one copy of each model you send, up to 500 MB for each folder. It clears out old pictures by itself. Those that your agent asks for last one day.
 
 **Does anything leave my computer?** The app and the command make no network requests. Your agent is another matter: what it reads, pictures included, goes wherever that agent sends its data.
 

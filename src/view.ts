@@ -62,6 +62,11 @@ function flat(src: Surface, channel: string, paper: Paper): THREE.Material {
   return m;
 }
 
+/** The middle of a box, and how far it reaches from there. */
+function middle(box: THREE.Box3) {
+  return { c: box.getCenter(new THREE.Vector3()), r: Math.max(0.01, box.getSize(new THREE.Vector3()).length() / 2) };
+}
+
 /** Whether the user asked their system for less movement. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -88,6 +93,7 @@ export class View {
   private looked = 0;
   private kept = new Map<string, Loaded>();
   private now: Loaded | null = null;
+  private stage: THREE.Box3 | null = null;   // what the floor is laid out for, when that is not the model itself
   private mixer: THREE.AnimationMixer | null = null;
   private last = performance.now();
   private ticket = 0;
@@ -141,6 +147,9 @@ export class View {
 
   /** The camera is moving, so long work can wait. */
   get busy() { return performance.now() - this.moved < 400; }
+
+  /** The box around the model. */
+  get box() { return this.now?.box ?? null; }
 
   get person() { return this.figure.visible; }
   set person(on: boolean) { this.figure.visible = on; this.stale = true; }
@@ -199,27 +208,20 @@ export class View {
     this.sun.color.set(key);
     this.sun.intensity = sky ? power * this.bright : power;
     if (own) {
-      const it = this.now && { id: this.now.id!, root: this.now.root, box: this.now.box };
+      const it = this.now && { id: this.now.id!, root: this.now.root, box: this.stage ?? this.now.box };
       own.set(this.light, this.sun, it, !this.ground);
       this.sun.color.set(own.sun.color);
     }
     if (was !== this.light) this.setChannel(this.channel);   // the look has materials of its own
     if (!this.now) return;
-    const { box } = this.now, c = box.getCenter(new THREE.Vector3()), r = Math.max(0.01, box.getSize(new THREE.Vector3()).length() / 2);
+    const { c, r } = middle(this.now.box);
     this.sun.position.copy(c).addScaledVector(new THREE.Vector3(...from).normalize(), r * 4);
     this.sun.target.position.copy(c);
     Object.assign(this.sun.shadow.camera, { left: -r * 1.6, right: r * 1.6, top: r * 1.6, bottom: -r * 1.6, near: r, far: r * 9 });
     this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.normalBias = r * 0.006;
     this.sun.shadow.bias = -0.0003;
-    this.floor.position.set(c.x, box.min.y, c.z);
-    this.floor.scale.setScalar(r * 14);
     this.lay();
-    this.grid.position.set(c.x, box.min.y - r * 0.001, c.z);
-    this.grid.scale.setScalar(r * 14);
-    this.grid.material.uniforms.reach.value = r * 5;
-    this.grid.material.uniforms.step_.value = 10 ** Math.max(-3, Math.round(Math.log10(r * 0.8)));
-    this.figure.position.set(box.max.x + 0.5, box.min.y, c.z);
   }
 
   setChannel(name: string) {
@@ -287,10 +289,18 @@ export class View {
     this.setChannel(this.channel);
   }
   repeatFloor(size: number) { this.ground?.repeat(size); this.stale = true; }
+  /** Put the floor and the figure where the model stands. */
   private lay() {
-    if (!this.now || !this.ground) return;
-    const { box } = this.now, r = box.getSize(new THREE.Vector3()).length() / 2, c = box.getCenter(new THREE.Vector3());
-    this.ground.place(new THREE.Vector3(c.x, box.min.y - r * 0.0015, c.z), Math.max(4, r * 10));
+    if (!this.now) return;
+    const box = this.stage ?? this.now.box, { c, r } = middle(box);
+    this.floor.position.set(c.x, box.min.y, c.z);
+    this.floor.scale.setScalar(r * 14);
+    this.grid.position.set(c.x, box.min.y - r * 0.001, c.z);
+    this.grid.scale.setScalar(r * 14);
+    this.grid.material.uniforms.reach.value = r * 5;
+    this.grid.material.uniforms.step_.value = 10 ** Math.max(-3, Math.round(Math.log10(r * 0.8)));
+    this.figure.position.set(box.max.x + 0.5, box.min.y, c.z);
+    this.ground?.place(new THREE.Vector3(c.x, box.min.y - r * 0.0015, c.z), Math.max(4, r * 10));
   }
 
   setPaper(paper: Paper) {
@@ -317,7 +327,7 @@ export class View {
     if (!this.now) return;
     const c = this.now.box.getCenter(new THREE.Vector3()), s = this.now.facts.size;
     const a = THREE.MathUtils.degToRad(yaw), e = THREE.MathUtils.degToRad(pitch), t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const wide = Math.cos(a) * s.x + Math.sin(a) * s.z, deep = Math.sin(a) * s.x + Math.cos(a) * s.z, tall = s.y * Math.cos(e) + deep * Math.sin(e);
+    const cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a)), wide = cos * s.x + sin * s.z, deep = sin * s.x + cos * s.z, tall = s.y * Math.cos(e) + deep * Math.sin(e);
     const d = Math.max(0.02, Math.max(tall / 2 / t, wide / 2 / t / this.camera.aspect) * 1.18 + deep * 0.4);
     this.halt();
     this.camera.position.set(c.x + Math.sin(a) * Math.cos(e) * d, c.y + Math.sin(e) * d, c.z + Math.cos(a) * Math.cos(e) * d);
@@ -376,6 +386,7 @@ export class View {
     return url;
   }
 
+  /** Draw the next frame if anything changed. Answers whether it did. */
   render() {
     const t = performance.now(), dt = Math.min(0.05, (t - this.last) / 1000);
     this.last = t;
@@ -389,7 +400,7 @@ export class View {
     const { position, quaternion } = this.camera, far = position.distanceTo(this.controls.target);
     const own = this.channel === 'final' && this.own, alive = !!own && own.moving && !calm.matches && t - this.drawn > 30;
     const still = this.seen.position.distanceTo(position) < far * 1e-5 && this.seen.quaternion.angleTo(quaternion) < 1e-5;
-    if (still && !this.stale && !this.playing && !alive) return;
+    if (still && !this.stale && !this.playing && !alive) return false;
     if (!still) this.moved = t;
     if (this.stale || this.playing) this.renderer.shadowMap.needsUpdate = true;
     this.stale = false;
@@ -397,6 +408,26 @@ export class View {
     this.seen.quaternion.copy(quaternion);
     this.draw(calm.matches ? 0 : Math.min(0.05, (t - this.drawn) / 1000));
     this.drawn = t;
+    return true;
+  }
+  /** Show the same moment from the same place as another view, on the same floor. Its light has to be set apart, because a sky is read from a file. */
+  mirror(lead: View, drew: boolean) {
+    const { w, h, ratio } = lead.pixels, stage = lead.now?.box ?? null;
+    if (w !== this.pixels.w || h !== this.pixels.h || ratio !== this.pixels.ratio) this.resize(w, h, ratio);
+    if (this.stage !== stage) { this.stage = stage; this.setLight(this.light); }
+    if (this.channel !== lead.channel) this.setChannel(lead.channel);
+    if (this.person !== lead.person) this.person = lead.person;
+    if (!drew && !this.stale) return;
+    this.camera.position.copy(lead.camera.position);
+    this.camera.quaternion.copy(lead.camera.quaternion);
+    this.camera.near = lead.camera.near; this.camera.far = lead.camera.far;
+    this.camera.updateProjectionMatrix();
+    const time = lead.mixer?.time ?? 0;
+    if (this.mixer && this.mixer.time !== time) { this.mixer.setTime(time); this.stale = true; }
+    if (this.scenery && lead.scenery) this.scenery.time = lead.scenery.time;
+    if (this.stale) this.renderer.shadowMap.needsUpdate = true;
+    this.stale = false;
+    this.draw(0);
   }
   private draw(dt: number) {
     if (this.own && this.channel === 'final') this.own.draw(dt); else this.renderer.render(this.scene, this.camera);

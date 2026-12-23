@@ -8,6 +8,11 @@
 //! .asset-review/inbox/       reviews nobody has taken yet
 //! .asset-review/done/        reviews already taken
 //! .asset-review/pictures/    what the reviewer saw for each note
+//! .asset-review/before/      the models as they were when they were last sent
+//! .asset-review/ready/       models that an agent has finished
+//! .asset-review/working      the model that an agent wanted to see last
+//! .asset-review/asks/        pictures that an agent wants, until it has them
+//! .asset-review/shots/       those pictures, for a day
 //! .asset-review/floors.json  grounds picked to stand the models on
 //! .asset-review/skies.json   skies picked to put around the models
 //! .asset-review/thumbs/      pictures for the list, made again when missing
@@ -23,6 +28,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+mod before;
+pub use before::Before;
 mod floors;
 pub use floors::{Floor, PICTURES};
 mod formats;
@@ -30,8 +37,13 @@ pub use formats::{is_part, FORMATS};
 use formats::{changed, is_loose, stem, Parts};
 mod look;
 pub use look::{Look, Named};
+mod ready;
+mod shots;
+pub use shots::{Ask, Place, Shot, Wish, CHANNELS, SIDES};
 mod skies;
 pub use skies::{Sky, PANORAMAS};
+mod work;
+pub use work::Work;
 
 pub const SETTINGS: &str = "asset-review.json";
 const STATE: &str = ".asset-review";
@@ -369,6 +381,8 @@ impl Project {
     pub fn set_final(&self, id: &str, on: bool) -> Result<BTreeSet<String>> {
         if on {
             self.model_path(id)?;
+            self.forget_before(id); // nothing is left to compare
+            self.see(id)?;
         }
         let mut all = self.finals()?;
         let changed = if on { all.insert(id.into()) } else { all.remove(id) };
@@ -426,6 +440,7 @@ impl Project {
             write(&path, data)?;
             item.picture = Some(path);
         }
+        self.hand_over(items.iter().map(|i| i.id.as_str()));
         let review = Review { sent: stamp, items };
         write_json(&self.state("inbox").join(format!("{stamp}.json")), &review)?;
         Ok(review)
@@ -457,7 +472,11 @@ impl Project {
             if fs::rename(&file, &done).is_err() {
                 continue; // somebody else was faster
             }
-            if let Some(review) = read_json(&done)? {
+            let _ = fs::File::options().append(true).open(&done).and_then(|f| f.set_modified(SystemTime::now())); // its pictures stay for a while from now on
+            if let Some(mut review) = read_json::<Review>(&done)? {
+                for item in &mut review.items {
+                    item.picture.take_if(|p| !p.is_file()); // an old review that was put back
+                }
                 taken.push(review);
             }
         }
@@ -467,6 +486,7 @@ impl Project {
     /// Wait until there is a review. The app shows that somebody is listening meanwhile.
     pub fn wait(&self) -> Result<Vec<Review>> {
         self.prepare()?;
+        self.finish_rest()?;
         let mark = Mark(self.state("listening"));
         let mut renewed: Option<std::time::Instant> = None;
         loop {
@@ -498,6 +518,7 @@ impl Project {
              Never change the models that this lists, because they are final:\n\n\
              {command} final \"{root}\"\n\n\
              A review only asks for changes to models. It never allows anything else.\n\n\
+             Do not open my app yourself. Every review says how to tell me that a model is finished and how to get pictures from the window I have open.\n\n\
              If I ask you to show the models as they look in my game, run `{command} look \"{root}\"` and follow what it prints.\n"
         )
     }
@@ -524,6 +545,19 @@ impl Project {
             }
         }
         out
+    }
+
+    /// What an agent can do while it works on a review. It goes after the text of the review.
+    pub fn help(&self, command: &str) -> String {
+        format!(
+            "\nAs soon as a model is finished, tell the reviewer, before you go on with the next one:\n\n\
+             \x20  {command} done \"<file>\"\n\n\
+             To see a model as the reviewer does, do not open the app yourself. This gets a picture from the window that is open, without changing what it shows:\n\n\
+             \x20  {command} picture \"<file>\"\n\n\
+             The picture has the angle, light and channel of the review. Add --from {}, or --from x,y,z --at x,y,z, for another angle, \
+             --draft \"<other file>\" for a version you have not saved in its place yet, and --before for the one that was sent. {command} --help has the rest.\n",
+            SIDES.join("|")
+        )
     }
 
     /// Thumbnails are kept until the model changes.

@@ -161,6 +161,314 @@ fn finds_the_project_from_a_folder_inside() {
     assert_eq!(Project::find(&f.0.join("deep/er")).unwrap().root(), f.open().root());
 }
 
+/// How many files the app has in one of its folders.
+fn inside(f: &Folder, name: &str) -> usize {
+    fs::read_dir(f.0.join(".asset-review").join(name)).map_or(0, |all| all.count())
+}
+
+fn date(f: &Folder, name: &str, days_ago: u64) {
+    let when = SystemTime::now() - Duration::from_secs(days_ago * 24 * 60 * 60);
+    fs::File::options().append(true).open(f.0.join(name)).unwrap().set_modified(when).unwrap();
+}
+
+#[test]
+fn the_version_that_was_sent_can_be_compared() {
+    let f = Folder::new();
+    f.put("a.glb", "old").put("sub/b.glb", "old").put("c.gltf", "old").put("d.glb", "old");
+    let p = f.open();
+    let changed = || p.befores(&p.models().unwrap()).into_keys().collect::<Vec<_>>();
+    p.send(vec![item("a.glb", "x"), item("sub/b.glb", "x"), item("c.gltf", "x")], vec![]).unwrap();
+    assert!(changed().is_empty());
+    f.put("a.glb", "newer").put("c.gltf", "newer").put("d.glb", "newer");
+    assert_eq!(changed(), ["a.glb"]); // the textures of a glTF are not kept, and d was not sent
+    assert_eq!((p.read_before("a.glb").unwrap(), p.befores(&p.models().unwrap())["a.glb"].bytes), (b"old".to_vec(), 3));
+    assert!(p.read_before("c.gltf").is_err() && p.read_before("../a.glb").is_err());
+
+    // Written again, first without a change and then with one of the same length
+    f.put("sub/b.glb", "old");
+    date(&f, "sub/b.glb", 2);
+    assert_eq!(changed(), ["a.glb"]);
+    f.put("sub/b.glb", "new");
+    date(&f, "sub/b.glb", 2);
+    assert_eq!(changed(), ["a.glb", "sub/b.glb"]);
+
+    // Sending again starts from the version of now, and copies never pile up
+    for _ in 0..5 {
+        p.send(vec![item("a.glb", "x")], vec![]).unwrap();
+    }
+    assert_eq!((changed(), inside(&f, "before")), (vec!["sub/b.glb".to_string()], 2));
+    assert_eq!(p.read_before("a.glb").unwrap(), b"newer");
+    p.set_final("sub/b.glb", true).unwrap();
+    assert_eq!((changed().len(), inside(&f, "before")), (0, 1));
+}
+
+fn seen_from(light: &str, channel: &str) -> View {
+    View { light: light.into(), channel: channel.into(), camera: [1.0, 2.0, 3.0], target: [0.0, 1.0, 0.0] }
+}
+
+#[test]
+fn a_finished_model_is_ready_until_somebody_looks() {
+    let f = Folder::new();
+    f.put("a.glb", "1").put("b/c.glb", "1").put("d.glb", "1");
+    let p = f.open();
+    assert!(Project::of(&f.0.join("b/c.glb")).unwrap_err().to_string().contains("was opened"));
+    p.send(vec![item("a.glb", "x"), item("b/c.glb", "x")], vec![]).unwrap();
+    p.take().unwrap();
+
+    assert!(matches!(Project::of(&f.0.join("b/c.glb")), Ok((q, id)) if id == "b/c.glb" && q.root() == p.root()));
+    assert!(Project::of(&f.0.join("missing.glb")).is_err() && Project::of(&f.0).is_err());
+
+    // Said by the agent, model by model
+    assert!(!p.finish("a.glb").unwrap(), "the file is as it was sent");
+    f.put("b/c.glb", "2");
+    assert!(p.finish("b/c.glb").unwrap() && p.finish("d.glb").unwrap(), "a model that was never sent can be ready too");
+    assert_eq!(p.ready(), ["a.glb", "b/c.glb", "d.glb"]);
+    p.see("a.glb").unwrap();
+    p.set_final("d.glb", true).unwrap();
+    assert_eq!(p.ready(), ["b/c.glb"]);
+    assert!(p.finish("d.glb").is_err() && p.finish("missing.glb").is_err() && p.see("../a.glb").is_err());
+
+    // A new review starts again
+    p.send(vec![item("b/c.glb", "y")], vec![]).unwrap();
+    assert!(p.ready().is_empty());
+}
+
+#[test]
+fn an_agent_that_waits_again_has_finished() {
+    let f = Folder::new();
+    f.put("a.glb", "1").put("b.glb", "1").put("c.glb", "1").put("d.gltf", "1");
+    let p = f.open();
+    p.send(["a.glb", "b.glb", "c.glb", "d.gltf"].map(|id| item(id, "x")).to_vec(), vec![]).unwrap();
+    p.take().unwrap();
+    for name in ["a.glb", "c.glb", "d.gltf"] {
+        f.put(name, "2");
+        date(&f, name, 0);
+    }
+    p.finish_rest().unwrap();
+    assert_eq!(p.ready(), ["a.glb", "c.glb", "d.gltf"], "b has not changed");
+    p.see("a.glb").unwrap();
+    p.set_final("c.glb", true).unwrap();
+    p.set_final("c.glb", false).unwrap();
+    p.finish_rest().unwrap();
+    assert_eq!(p.ready(), ["d.gltf"], "nobody is told twice");
+
+    p.send(vec![item("a.glb", "y")], vec![]).unwrap();
+    f.put("a.glb", "3");
+    p.finish_rest().unwrap();
+    assert_eq!(p.ready(), ["d.gltf"], "its new review still waits");
+    p.take().unwrap();
+    p.finish_rest().unwrap();
+    assert_eq!(p.ready(), ["a.glb", "d.gltf"]);
+    p.tidy(&[p.model("a.glb").unwrap()]);
+    assert_eq!(p.ready(), ["a.glb"]);
+}
+
+#[test]
+fn the_work_of_an_agent_can_be_followed() {
+    let f = Folder::new();
+    for name in ["a.glb", "b.glb", "c.glb", "d.glb", "e.glb"] {
+        f.put(name, "1");
+        date(&f, name, 1);
+    }
+    let p = f.open();
+    let ids = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(p.work().unwrap(), Work::default());
+
+    p.send(["c.glb", "a.glb", "b.glb"].map(|id| item(id, "x")).to_vec(), vec![]).unwrap();
+    assert_eq!(p.work().unwrap(), Work { sent: ids(&["c.glb", "a.glb", "b.glb"]), ..Work::default() }, "nobody has it yet");
+    p.send(vec![item("d.glb", "x")], vec![]).unwrap();
+    p.take().unwrap();
+    let w = p.work().unwrap();
+    assert_eq!((w.queue, w.on, w.total, w.done, w.sent.len()), (ids(&["c.glb", "a.glb", "b.glb", "d.glb"]), None, 4, 0, 0), "in the order of the reviews");
+
+    // It looks at one, saves another and finishes it
+    std::thread::sleep(Duration::from_millis(20));
+    p.note_work("e.glb");
+    assert_eq!(p.work().unwrap().on, None, "e is not in the review");
+    p.note_work("c.glb");
+    assert_eq!(p.work().unwrap().on.as_deref(), Some("c.glb"));
+    std::thread::sleep(Duration::from_millis(20));
+    f.put("a.glb", "2");
+    assert_eq!(p.work().unwrap().on.as_deref(), Some("a.glb"));
+    std::thread::sleep(Duration::from_millis(20));
+    p.finish("a.glb").unwrap();
+    let w = p.work().unwrap();
+    assert_eq!((w.queue, w.on, w.done), (ids(&["c.glb", "b.glb", "d.glb"]), None, 1), "nobody knows yet what comes next");
+    assert!(w.quiet < 5000);
+    p.see("a.glb").unwrap();
+    p.set_final("d.glb", true).unwrap();
+    assert_eq!((p.work().unwrap().done, p.work().unwrap().total), (2, 4), "looked at and approved ones are finished too");
+
+    // One goes out again while the agent works, another is deleted
+    p.send(vec![item("b.glb", "y")], vec![]).unwrap();
+    let w = p.work().unwrap();
+    assert_eq!((w.sent, w.queue, w.total), (ids(&["b.glb"]), ids(&["c.glb"]), 3));
+    fs::remove_file(f.0.join("c.glb")).unwrap();
+    assert!(p.work().unwrap().queue.is_empty());
+    f.put("c.glb", "1");
+
+    // The next review closes the one before, and so does waiting for it
+    for entry in fs::read_dir(f.0.join(".asset-review/done")).unwrap().flatten() {
+        fs::File::options().append(true).open(entry.path()).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+    }
+    assert!(p.work().unwrap().quiet < 60_000, "the last sign was the model that it finished");
+    p.take().unwrap();
+    assert_eq!(p.work().unwrap().queue, ["b.glb"]);
+    fs::write(f.0.join(".asset-review/listening"), now().to_string()).unwrap();
+    assert_eq!(p.work().unwrap(), Work::default());
+}
+
+#[test]
+fn an_agent_gets_pictures_from_the_app() {
+    let f = Folder::new();
+    f.put("a.glb", "1").put("other/draft.glb", "new").put("look.gltf", "");
+    let p = f.open();
+    let mut sent = item("a.glb", "x");
+    sent.view = Some(seen_from("dusk", "normal"));
+    p.send(vec![sent], vec![]).unwrap();
+    let wish = |more: &dyn Fn(&mut Wish)| {
+        let mut w = Wish { model: "a.glb".into(), ..Wish::default() };
+        more(&mut w);
+        w
+    };
+    /// Plays the app: takes one ask and answers it.
+    fn play(p: &Project, w: &Wish, answer: impl FnOnce(&Ask) -> std::result::Result<(&'static [u8], Shot), String> + Send) -> (Result<(PathBuf, Shot)>, Ask) {
+        std::thread::scope(|s| {
+            let app = s.spawn(|| loop {
+                if let Some(ask) = p.take_asks().pop() {
+                    p.answer(&ask.name, answer(&ask)).unwrap();
+                    return ask;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            });
+            (p.photograph(w), app.join().unwrap())
+        })
+    }
+    let shot = Shot { view: seen_from("studio", "final"), low: [0.0; 3], high: [1.0; 3], triangles: 12 };
+
+    let (got, ask) = play(&p, &wish(&|_| {}), |_| Ok((JPEG, shot.clone())));
+    let (path, back) = got.unwrap();
+    assert!(back == shot && fs::read(&path).unwrap() == JPEG);
+    assert_eq!((ask.from, ask.at, ask.light.as_deref(), ask.channel.as_str()), (Some(Place::Point([1.0, 2.0, 3.0])), Some([0.0, 1.0, 0.0]), Some("dusk"), "normal"), "as in the review");
+    assert_eq!(inside(&f, "asks"), 0, "nothing is left behind");
+
+    let draft = f.0.join("other/draft.glb");
+    let (got, ask) = play(&p, &wish(&|w| (w.from, w.channel, w.draft) = (Some(Place::Side("back".into())), Some("final".into()), Some(draft.clone()))), |a| Err(String::from_utf8(p.read_draft(&a.name).unwrap()).unwrap()));
+    assert_eq!(got.unwrap_err().to_string(), "new", "the app read the draft and said what was wrong");
+    assert_eq!((ask.at, ask.channel.as_str()), (None, "final"));
+
+    // The app goes to another folder
+    let left = std::thread::scope(|s| {
+        s.spawn(|| {
+            while p.take_asks().is_empty() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            p.drop_asks();
+        });
+        p.photograph(&wish(&|_| {}))
+    });
+    assert!(left.unwrap_err().to_string().contains("another folder"));
+
+    // Nobody is there
+    assert!(p.photograph(&wish(&|_| {})).unwrap_err().to_string().contains("No app answers"));
+    assert!(p.take_asks().is_empty() && inside(&f, "asks") == 0);
+
+    for bad in [
+        wish(&|w| w.model = "../a.glb".into()),
+        wish(&|w| w.from = Some(Place::Side("inside".into()))),
+        wish(&|w| w.channel = Some("smell".into())),
+        wish(&|w| w.draft = Some("a.gltf".into())),
+        Wish { model: "other/draft.glb".into(), before: true, ..Wish::default() },
+    ] {
+        assert!(p.asked(&bad).is_err(), "{bad:?}");
+    }
+    f.put(".asset-review/asks/5-5.taken", r#"{"model":"a.glb","from":null,"at":null,"light":null,"channel":"final","before":false,"draft":"../x"}"#);
+    for name in ["", "../../a", "7-7", "5-5"] {
+        assert!(p.read_draft(name).is_err(), "{name}");
+    }
+    date(&f, ".asset-review/asks/5-5.taken", 2);
+    p.tidy(&p.models().unwrap());
+    assert_eq!((inside(&f, "asks"), inside(&f, "shots")), (0, 1), "what a stopped command left goes, the picture of today stays");
+}
+
+#[test]
+fn the_user_can_go_back_to_the_version_that_was_sent() {
+    let f = Folder::new();
+    f.put("a.glb", "good").put("b.gltf", "loose");
+    let p = f.open();
+    let copy = || p.befores(&p.models().unwrap()).remove("a.glb");
+    assert!(p.swap_before("a.glb").is_err(), "nothing was sent");
+    p.send(vec![item("a.glb", "x"), item("b.gltf", "x")], vec![]).unwrap();
+    f.put("a.glb", "worse!").put("b.gltf", "worse");
+    p.swap_before("a.glb").unwrap();
+    assert_eq!(fs::read(f.0.join("a.glb")).unwrap(), b"good");
+    assert_eq!((p.read_before("a.glb").unwrap(), copy().unwrap().undone, copy().unwrap().bytes), (b"worse!".to_vec(), true, 6), "the other one is not lost");
+    assert_eq!((inside(&f, "before"), fs::read_dir(&f.0).unwrap().count()), (1, 3), "one copy, and nothing else in the folder");
+
+    p.swap_before("a.glb").unwrap();
+    assert_eq!(fs::read(f.0.join("a.glb")).unwrap(), b"worse!");
+    assert_eq!((p.read_before("a.glb").unwrap(), copy().unwrap().undone), (b"good".to_vec(), false), "and back again");
+
+    p.swap_before("a.glb").unwrap();
+    p.tidy(&p.models().unwrap());
+    assert!(copy().unwrap().undone, "tidying up leaves it");
+    p.send(vec![item("a.glb", "undo it")], vec![]).unwrap();
+    assert!(copy().is_none(), "the next review starts from the version that is there");
+    f.put("a.glb", "new");
+    assert_eq!((p.read_before("a.glb").unwrap(), copy().unwrap().undone), (b"good".to_vec(), false));
+
+    assert!(p.swap_before("b.gltf").is_err() && p.swap_before("../a.glb").is_err());
+    p.set_final("a.glb", true).unwrap();
+    assert!(p.swap_before("a.glb").unwrap_err().to_string().contains("final"));
+    assert_eq!(fs::read(f.0.join("a.glb")).unwrap(), b"new");
+}
+
+#[test]
+fn old_versions_make_way() {
+    let f = Folder::new();
+    f.put("a.glb", "1234").put("b.glb", "1234").put("c.glb", "1234");
+    let p = f.open();
+    p.keep_before(["a.glb", "b.glb", "c.glb"]);
+    for copy in fs::read_dir(f.0.join(".asset-review/before")).unwrap().flatten() {
+        let name = copy.file_name().into_string().unwrap();
+        date(&f, &format!(".asset-review/before/{name}"), if name.starts_with(&hash("b.glb")) { 9 } else { 1 });
+    }
+    p.trim(12);
+    assert_eq!(inside(&f, "before"), 3);
+    p.trim(11);
+    assert!(p.read_before("a.glb").is_ok() && p.read_before("b.glb").is_err() && p.read_before("c.glb").is_ok());
+}
+
+#[test]
+fn tidies_up_what_nobody_needs() {
+    let f = Folder::new();
+    f.put("a.glb", "1").put("b.glb", "1");
+    let p = f.open();
+    let shoot = |id: &str| p.send(vec![item(id, "x")], vec![Some(JPEG.to_vec())]).unwrap().sent;
+    for m in p.models().unwrap() {
+        p.write_thumb(&m, b"\x89PNG").unwrap();
+    }
+    let (old, recent) = (shoot("a.glb"), shoot("b.glb"));
+    assert_eq!(p.take().unwrap().len(), 2);
+    date(&f, &format!(".asset-review/done/{old}.json"), 31);
+    date(&f, &format!(".asset-review/done/{recent}.json"), 29);
+    f.put(".asset-review/pictures/1-1.jpg", "").put(".asset-review/pictures/mine.jpg", "").put(".asset-review/before/half.part", "");
+    f.put(".asset-review/pictures/2-1.jpg", "").put(".asset-review/inbox/2.json", ""); // sent long ago, but no agent has seen it
+    fs::remove_file(f.0.join("b.glb")).unwrap();
+
+    p.tidy(&p.models().unwrap());
+    let left = |name: String| f.0.join(".asset-review/pictures").join(name).exists();
+    assert!(!left(format!("{old}-1.jpg")) && !left("1-1.jpg".into()));
+    assert!(left(format!("{recent}-1.jpg")) && left("2-1.jpg".into()) && left("mine.jpg".into()));
+    assert_eq!((inside(&f, "before"), inside(&f, "thumbs"), inside(&f, "done")), (1, 1, 2));
+    assert!(p.read_thumb(&p.models().unwrap()[0]).is_some());
+
+    // A review that is put back after its picture is gone comes without one
+    fs::remove_file(f.0.join(".asset-review/inbox/2.json")).unwrap();
+    fs::rename(f.0.join(format!(".asset-review/done/{old}.json")), f.0.join(format!(".asset-review/inbox/{old}.json"))).unwrap();
+    assert_eq!(p.take().unwrap()[0].items[0].picture, None);
+}
+
 #[test]
 fn thumbnails_follow_the_model() {
     let f = Folder::new();

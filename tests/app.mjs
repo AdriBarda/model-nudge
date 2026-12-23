@@ -1,17 +1,15 @@
 // Drives the real window on Windows, where WebView2 can be reached by a debugger.
 // Build first: npm run build. Then: npm run test:app [folder for pictures]
-import { execFile } from 'node:child_process';
 import { cp, readFile, rm, writeFile, mkdir, copyFile, stat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allow, cli, close, differ, finish, helpers, ok, open, out, root, sleep, temp, until } from './window.mjs';
+import { allow, cli, close, differ, finish, helpers, ok, open, out, root, run, sleep, temp, until } from './window.mjs';
 
 const work = join(temp, 'Shop models');
 await cp(join(root, 'examples'), work, { recursive: true, filter: f => !f.includes('.asset-review') });
-const run = (...args) => new Promise(done => { const p = execFile(cli, args, { encoding: 'utf8' }, (e, text, err) => done({ code: e ? e.code : 0, text, err })); run.last = p; });
 
 await finish(async () => {
   let page = await open(work);
-  let { text, rows, facts, shown, look, pixels } = helpers(page);
+  let { text, rows, facts, shown, look, pixels, gap, compare } = helpers(page);
   const tick = id => page.click(`[data-id="${id}"] input`);
 
   // List and viewer
@@ -159,7 +157,7 @@ await finish(async () => {
   ok('and files that exist', (await Promise.all([...got.text.matchAll(/(?:file|picture): (.+)/g)].map(m => stat(m[1])))).length === 4);
   if (out) { await writeFile(join(out, 'review.txt'), got.text); let n = 0; for (const m of got.text.matchAll(/picture: (.+)/g)) await copyFile(m[1], join(out, `sent-${++n}.jpg`)); }
   ok('the notes are cleared', await until(async () => await text('#go') === 'Nothing to send'));
-  ok('the agent is gone', await until(async () => /No agent/.test(await text('#agent'))));
+  ok('the window says that the agent works on it', await until(async () => /working on your review/.test(await text('#agent'))) && await page.$eval('#invite', e => e.hidden));
   await page.click('#said button'); ok('and can be brought back', await text('#go') === 'Send 2 models');
   await page.click('#go'); ok('a review waits when nobody listens', await until(async () => /1 review is waiting/.test(await text('#agent'))));
   const json = JSON.parse((await run('next', work, '--now', '--json')).text);
@@ -187,6 +185,51 @@ await finish(async () => {
   await page.click('[data-id="furniture/desk_lamp.glb"] button'); await shown();
   const old = (await facts())[0]; await copyFile(join(work, 'props/oak_crate.glb'), join(work, 'furniture/desk_lamp.glb'));
   ok('a new version shows by itself', await until(async () => { const f = await facts(); return f.length > 2 && f[0] !== old; }), await facts());
+
+  // Before and after. The lamp was sent and is a crate now.
+  const offered = () => page.$eval('#compare', e => !e.hidden);
+  ok('a model that changed since it was sent can be compared', await until(offered)); await sleep(500);
+  await page.click('#frame'); await compare(); await look('10-compare');
+  ok('both versions show', await gap() > 3, await gap());
+  ok('the facts say what changed', (await facts())[0] === '7,824 → 4,584' && (await facts()).at(-1) === '209 KB → 218 KB', await facts());
+  const line = async () => { const b = await (await page.$('#line')).boundingBox(); return b.x + b.width / 2; }, from = await line();
+  await page.mouse.move(from, 300); await page.mouse.down(); await page.mouse.move(from + 120, 320, { steps: 5 }); await page.mouse.up();
+  ok('the line can be dragged', Math.abs(await line() - from - 120) < 2, [from, await line()]);
+  await page.keyboard.press('Home'); ok('and moved with the keys', await page.$eval('#line', e => e.ariaValueNow) === '0'); await page.keyboard.press('End');
+  const near = await pixels(); await page.mouse.move(await line() - 8, 300); await page.mouse.wheel({ deltaY: -300 }); await sleep(700);
+  ok('the wheel zooms over the line', differ(near, await pixels()) > 1);
+  await page.click('#compare'); ok('it can be closed', !(await page.$('#split canvas')) && (await facts())[0] === '4,584', await facts());
+
+  // The new version is worse, so the user takes back the one that was sent, and then thinks again
+  const file = join(work, 'furniture/desk_lamp.glb'), sent = await readFile(join(root, 'examples/furniture/desk_lamp.glb')), worse = await readFile(file), wrote = await written(), ticked = () => page.$eval('[data-id="furniture/desk_lamp.glb"] input', e => e.checked);
+  const sides = () => page.$$eval('#line span', all => all.map(s => s.textContent).join()), go = async words => { await page.click('#swap'); await until(async () => new RegExp(words).test(await text('#said'))); await until(async () => (await facts()).length > 2); };
+  await compare(); await go('version before is back');
+  ok('the user can go back to the version that was sent', sent.equals(await readFile(file)) && await until(async () => (await facts())[0] === '4,584 → 7,824'), await facts()); await look('11-back');
+  ok('and still compare it with the other', await sides() === 'Undone,Now' && await until(async () => await gap() > 3), [await sides(), await gap()]);
+  ok('a note tells the agent to undo its change', /^I went back to the version/.test(await written()) && (await written()).endsWith(wrote) && await ticked(), await written());
+  await go('new version is back');
+  ok('and can take the new one again', worse.equals(await readFile(file)) && await sides() === 'Before,After' && await written() === wrote && !(await ticked()), [await sides(), await written()]);
+  await page.click('#compare'); ok('with one copy all the time', (await readdir(join(work, '.asset-review/before'))).filter(f => !f.endsWith('.part')).length === 2, await readdir(join(work, '.asset-review/before')));
+
+  // The stool gets a new version that looks the same, so both halves have to match in everything
+  const stool = join(work, 'furniture/three_legged_stool.glb'), data = await readFile(stool);
+  data.write('khronos', data.indexOf('Khronos')); await writeFile(stool, data);
+  await turn('furniture/three_legged_stool.glb'); ok('a new version of the same length counts too', await until(offered)); await compare();
+  const gaps = { start: await gap() };
+  for (const light of ['dusk', 'studio']) { await page.select('#light', light); await sleep(300); gaps[light] = await gap(); }
+  for (const channel of ['wire', 'final']) { await page.select('#channel', channel); await sleep(200); gaps[channel] = await gap(); }
+  await page.select('#floor', second[0]); await sleep(700); gaps.floor = await gap(); await page.select('#floor', '');
+  await page.click('#person'); await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 460, box.y + 340, { steps: 6 }); await page.mouse.up(); await sleep(900); gaps.turned = await gap(); await page.click('#person');
+  await page.setViewport({ width: 1100, height: 700 }); await sleep(300); gaps.resized = await gap(); await page.setViewport(null); await sleep(300);
+  ok('both halves share view, light, channel, floor and size', Object.values(gaps).every(g => g < .01), gaps);
+  await page.click('[data-id="furniture/desk_lamp.glb"] button'); await shown(); ok('going to another model ends it', await page.$eval('#split', e => e.hidden) && await offered());
+  await page.type('#note', '.'); await page.click('#go'); ok('sending starts again from the version of now', await until(async () => /Sent/.test(await text('#said')) && !(await offered())));
+  await turn('furniture/three_legged_stool.glb'); const there = await offered(); await tick('furniture/three_legged_stool.glb');
+  await page.evaluate(() => { navigator.clipboard.writeText = async words => { window.copied = words; }; });   // leave the real one alone
+  await page.click('#copy'); ok('so does copying the review as text', there && await until(async () => /Copied/.test(await text('#said')) && !(await offered())) && /Three legged stool/.test(await page.evaluate(() => window.copied)));
+  await tick('furniture/three_legged_stool.glb');
+  await until(async () => (await run('next', work, '--now')).text); ok('with one copy for each model', (await readdir(join(work, '.asset-review/before'))).length === 2, await readdir(join(work, '.asset-review/before')));
+
   await writeFile(join(work, 'broken.glb'), 'not a model');
   ok('a new file joins the list', await until(async () => (await rows()).length === 4));
   await page.click('[data-id="broken.glb"] button');

@@ -19,7 +19,7 @@ await write();
 
 await finish(async () => {
   allow.console = [];
-  const page = await open(work), { text, shown, look: snap, pixels } = helpers(page);
+  const page = await open(work), { text, shown, look: snap, pixels, gap, compare } = helpers(page);
   await page.waitForSelector('.row');
   const crate = async () => { await page.click('[data-id="gltf/crate.gltf"] button'); await shown(); await sleep(400); };
   /** How much of the picture is of each colour. */
@@ -46,6 +46,14 @@ await finish(async () => {
   await page.select('#channel', 'final'); await light('Studio'); const studio = await colours(); ok('the lights of the app leave the look out', !studio.green && !studio.white, studio);
   ok('and have the grid again', await page.$eval('#floor', e => e.selectedOptions[0].textContent) === 'Grid');
   await light('Red sky');
+
+  await cp(join(root, 'tests/models/vrm/crate.vrm'), at('crate.vrm')); await until(() => page.$('[data-id="crate.vrm"]'));
+  await page.click('[data-id="crate.vrm"] input'); await page.click('#go'); await until(async () => /Sent/.test(await text('#said'))); execFileSync(cli, ['next', '--now', work]);
+  const twin = await readFile(at('crate.vrm')); twin.write('khronos', twin.indexOf('Khronos')); await writeFile(at('crate.vrm'), twin);   // another version that looks the same
+  await page.click('[data-id="crate.vrm"] button'); await until(() => page.$eval('#compare', e => !e.hidden)); await compare(); await snap('look-compare');
+  const gaps = []; for (let i = 0; i < 8; i++) { gaps.push(await gap()); await sleep(70); }
+  ok('two versions move together in a look', gaps.every(g => g < .01), gaps);
+  await crate(); ok('and one is left after', !(await page.$('#split canvas')));
 
   await writeFile(at('look/sky.glsl'), 'vec3 sky(vec3 d) {\n  return tone * nothing;\n}');
   ok('a mistake names the file and the line', await until(async () => /sky\.glsl:2:.*nothing/.test(await log())), await log());

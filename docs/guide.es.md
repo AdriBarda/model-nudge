@@ -79,10 +79,14 @@ El agente lanza `asset-review next` en segundo plano. El comando espera a que en
 A partir de ahí, se trabaja así:
 
 1. Escribes notas en todos los modelos que quieras y pulsas **Send**.
-2. El agente cambia los modelos uno a uno. Cada versión nueva aparece sola en la ventana, desde el ángulo que tenías.
+2. El agente cambia los modelos uno a uno. Cada versión nueva aparece sola en la ventana, desde el ángulo que tenías. Pulsa **Compare** para verla junto a la que enviaste.
+   La lista muestra en qué modelo trabaja y cuáles están en cola, y la línea de encima, cuántos lleva hechos.
+   Cuando un modelo está terminado, un punto parpadea sobre él en la lista. Al abrir el modelo, el punto desaparece.
 3. El agente vuelve a esperar y tú envías la siguiente review.
 
 No hace falta que esperes al agente. Si envías una review mientras está ocupado, se queda en la carpeta hasta que pida la siguiente.
+
+**Tu agente mira su propio trabajo.** Puede pedirle a tu ventana fotos de un modelo, también de partes que tú no fotografiaste. La app las hace fuera de pantalla: mientras tanto puedes seguir girando, eligiendo y comparando modelos, y nada se mueve solo. Lo único que ves es una línea que dice **An agent is taking a picture**. La app tiene que estar abierta.
 
 **¿Tu agente no puede ejecutar comandos en segundo plano?** Entonces la espera lo bloquea, y puede que se rinda a los pocos minutos. Dile que no espere. Después de pulsar **Send**, pídele que ejecute esto:
 
@@ -98,7 +102,7 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 
 ![La ventana, con números en sus seis partes](guide-window.png)
 
-1. **Lista.** Todos los modelos de la carpeta, agrupados por subcarpeta. Haz clic en un nombre para ver el modelo, o en su casilla para añadirlo a la review. Un candado indica que el modelo es definitivo.
+1. **Lista.** Todos los modelos de la carpeta, agrupados por subcarpeta. Haz clic en un nombre para ver el modelo, o en su casilla para añadirlo a la review. Un candado indica que el modelo es definitivo, y un punto que parpadea, que tu agente lo ha terminado y aún no lo has mirado. El botón de encima de la lista te lleva al siguiente que tenga punto.
 2. **Vista.** El modelo.
 3. **Herramientas.** Qué se ve alrededor del modelo y cómo.
 4. **Datos.** Triángulos, tamaño, texturas y demás, para comprobar que el modelo cumple tus límites.
@@ -123,6 +127,17 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 - **Turn** hace que la vista gire sin parar.
 - **Animate** reproduce la primera animación. Este botón solo sale si el modelo tiene alguna.
 - **Scale** pone al lado una figura de 1,8 m de alto.
+- **Compare** muestra a la izquierda la versión que enviaste y a la derecha la nueva, con una línea que puedes arrastrar. Los datos enseñan las dos cifras. Este botón solo sale si el modelo ha cambiado desde que lo enviaste, y [no con todos los formatos](../README.md#compare-before-and-after).
+
+### Volver a la versión anterior
+
+Si un cambio ha empeorado el modelo, pulsa **Go back to the version before**, debajo de la nota. Pasan tres cosas:
+
+- El archivo del modelo vuelve a ser la versión que enviaste.
+- La versión nueva se guarda. **Take the new version again** la recupera, así que puedes alternar entre las dos.
+- Se añade a la review una nota que pide a tu agente que deshaga su cambio. Añade lo que quieras en su lugar y pulsa **Send**. Sin ella, un agente que genera el modelo a partir de otros archivos volvería a meter el cambio la próxima vez.
+
+La app guarda una sola versión anterior. Al enviar otra vez el modelo o marcarlo como definitivo ya no puedes elegir, así que decide antes. Si quieres un historial más largo, guarda los modelos en Git.
 
 ## 5. Escribe notas que un agente entienda
 
@@ -217,9 +232,17 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.asset-review`
 
 ## 9. Cuando algo va mal
 
-**La ventana dice que no hay ningún agente escuchando.** Tu agente está trabajando en una review o ha dejado de esperar. Si está parado, pídele que ejecute el comando otra vez. Las reviews que envíes mientras tanto se guardan.
+**La ventana dice que no hay ningún agente escuchando.** Tu agente ha dejado de esperar. Pídele que ejecute el comando otra vez. Las reviews que envíes mientras tanto se guardan.
 
 **La ventana dice que hay un agente escuchando, pero no pasa nada.** Puede que el comando siga en marcha para un chat que ya cerraste. Ha recogido tu review y nadie la ha leído. Cierra el proceso `asset-review` y recupera la review como se explica a continuación.
+
+**La línea de encima de la lista dice que no hay señales de trabajo.** En ese tiempo el agente no ha guardado nada ni ha pedido fotos. Puede que esté con algo largo o que se haya parado. Mira su chat.
+
+**Un modelo ha cambiado, pero no tiene punto.** Puede que tu agente siga trabajando en él. El punto sale cuando dice que el modelo está terminado, o cuando vuelve a esperar.
+
+**El agente abre otra ventana de la app.** Puede que tenga instrucciones antiguas. Pulsa **Copy instructions for an agent** y pégalas otra vez. Le dicen que use la ventana que tienes abierta.
+
+**El agente dice que ninguna app responde.** Abre la app con la carpeta de los modelos. Si ya está abierta, ciérrala y vuelve a abrirla, por si es una versión más antigua que el comando.
 
 **Se ha perdido una review.** Mueve su archivo de `.asset-review/done` a `.asset-review/inbox`. Los archivos se llaman según la hora de envío, así que el último es el más reciente. La recibirá el próximo agente que pregunte.
 
@@ -238,6 +261,8 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.asset-review`
 **¿Esperar gasta tokens?** No, si tu agente ejecuta el comando en segundo plano. No hace nada hasta que el comando termina, y el comando solo mira unas tres veces por segundo si hay un archivo nuevo. En una prueba de un minuto en Windows usó cerca del 0,1 % de un núcleo del procesador y 4 MB de memoria.
 
 **¿Qué gasta tokens, entonces?** Leer cada review con sus imágenes, y el trabajo en los modelos.
+
+**¿Me llena el disco?** No. Para comparar versiones, la app guarda una copia de cada modelo que envías, con un máximo de 500 MB por carpeta. Las imágenes viejas las borra sola. Las que pide tu agente duran un día.
 
 **¿Sale algo de mi ordenador?** La app y el comando no hacen peticiones de red. Tu agente es otra historia: lo que lee, imágenes incluidas, va a donde ese agente envíe sus datos.
 
