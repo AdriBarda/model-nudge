@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build --no-bundle",
+    "build": "tauri build --no-bundle && cargo build --release -p asset-review-cli",
     "check": "tsc && cargo test --workspace",
     "test:app": "node tests/app.mjs",
     "web:dev": "vite",

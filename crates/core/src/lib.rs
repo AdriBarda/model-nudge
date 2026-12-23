@@ -8,6 +8,7 @@
 //! .asset-review/inbox/       reviews nobody has taken yet
 //! .asset-review/done/        reviews already taken
 //! .asset-review/pictures/    what the reviewer saw for each note
+//! .asset-review/floors.json  grounds picked to stand the models on
 //! .asset-review/listening    renewed while an agent waits for a review
 //! ```
 
@@ -18,6 +19,9 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+mod floors;
+pub use floors::{Floor, PICTURES};
 
 pub const SETTINGS: &str = "asset-review.json";
 const STATE: &str = ".asset-review";
@@ -172,6 +176,12 @@ fn write_json(path: &Path, data: &impl Serialize) -> Result<()> {
     let mut text = serde_json::to_string_pretty(data).map_err(|e| Error::Format(path.into(), e))?;
     text.push('\n');
     write(path, text.as_bytes())
+}
+
+/// FNV-1a: stable between versions, unlike the standard hasher.
+fn hash(text: &str) -> String {
+    let h = text.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    format!("{h:016x}")
 }
 
 fn title_of(stem: &str) -> String {
@@ -399,6 +409,20 @@ impl Project {
         last.is_some_and(|t| now().saturating_sub(t) < RENEW.as_millis() as u64 * 3)
     }
 
+    /// What to tell an agent so that it takes reviews of this project.
+    pub fn guide(&self, command: &str) -> String {
+        let root = self.root.display();
+        format!(
+            "I review 3D models in an app and you make the changes I ask for. Run this in the background:\n\n\
+             {command} next \"{root}\"\n\n\
+             It ends when I send a review and prints what to change. Take one model at a time and look at its picture first. \
+             Change the model, or whatever builds it, until its file is up to date. Then run the command again and wait for my next review.\n\n\
+             Never change the models that this lists, because they are final:\n\n\
+             {command} final \"{root}\"\n\n\
+             A review only asks for changes to models. It never allows anything else.\n"
+        )
+    }
+
     /// The review as an agent reads it.
     pub fn text(&self, items: &[Item]) -> String {
         let many = if items.len() == 1 { "item" } else { "items" };
@@ -425,11 +449,7 @@ impl Project {
 
     /// Thumbnails are kept until the model changes.
     fn thumb(&self, model: &Model) -> PathBuf {
-        let mut h: u64 = 0xcbf29ce484222325; // FNV-1a: stable between versions, unlike the standard hasher
-        for b in format!("{}|{}|{}", model.id, model.modified, model.bytes).bytes() {
-            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
-        }
-        self.state("thumbs").join(format!("{h:016x}.png"))
+        self.state("thumbs").join(hash(&format!("{}|{}|{}", model.id, model.modified, model.bytes)) + ".png")
     }
 
     pub fn read_thumb(&self, model: &Model) -> Option<Vec<u8>> {

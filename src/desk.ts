@@ -7,7 +7,9 @@ export interface Choice { id: string; label: string; on: string; off: string }
 export interface Shot { light: string; channel: string; camera: [number, number, number]; target: [number, number, number] }
 export interface Item { id: string; note: string; choices: Record<string, boolean>; view: Shot | null }
 export interface Status { finals: string[]; listening: boolean; queued: number }
-export interface Folder extends Status { root: string; title: string; choices: Choice[]; models: Model[] }
+export interface Floor { id: string; title: string; parts: ('color' | 'normal' | 'rough' | 'model')[]; size: number }
+export interface Floors { floors: Floor[]; chosen: string | null }
+export interface Folder extends Status { root: string; title: string; choices: Choice[]; models: Model[]; floors: Floor[] }
 
 export const desk = {
   choose: () => invoke<Folder | null>('choose_folder'),
@@ -19,7 +21,12 @@ export const desk = {
   keepThumb: (id: string, image: string) => invoke<void>('write_thumb', { id, image }),
   final: (id: string, on: boolean) => invoke<Status>('set_final', { id, on }),
   send: (drafts: (Item & { image: string | null })[]) => invoke<Status>('send_review', { drafts }),
+  guide: () => invoke<string>('agent_guide'),
   text: (items: Item[]) => invoke<string>('review_text', { items }),
   theme: (chosen: string, dark: boolean) => invoke<void>('set_theme', { chosen, dark }),
+  chooseFloor: () => invoke<Floors | null>('choose_floor'),
+  removeFloor: (id: string) => invoke<Floors>('remove_floor', { id }),
+  sizeFloor: (id: string, size: number) => invoke<void>('size_floor', { id, size }),
+  floor: (id: string, part: string) => invoke<ArrayBuffer>('read_floor', { id, part }),
   onChange: (then: () => void) => listen('changed', then),
 };
