@@ -1,0 +1,59 @@
+@import "@fontsource-variable/hanken-grotesk/wght.css";
+
+/* The design system. Everything in style.css is made from these.
+
+   Colour   Greys lean towards petrol. Amber is the one accent and stands for the review: what is ticked and the
+            button that sends it. Green means approved or connected. Red is not used, because a note is not an error.
+            The 3D view behind the models is pure grey (lights.ts), so nothing tints what is being judged.
+   Depth    ground < raised < hover < chosen. Areas are told apart by these steps, not by outlines.
+   Space    4, 8, 12, 16 and 24 px.
+   Type     12 px for labels, 14 px for everything else, 18 px for the title. Weights 450 and 600. */
+
+:root {
+  --font: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --round: 8px;
+  --quick: 120ms ease-out;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%237d8f94' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
+}
+
+:root, :root[data-theme=light] {
+  color-scheme: light;
+  --ground: oklch(97.2% .007 215);
+  --raised: oklch(93.8% .012 215);
+  --hover: oklch(91% .016 215);
+  --chosen: oklch(87.8% .028 215);
+  --tile: oklch(92% .012 215);
+  --line: oklch(88% .013 215);
+  --view: #e2e2e2;
+  --text: oklch(27% .035 215);
+  --muted: oklch(48% .03 215);
+  --faint: oklch(62% .022 215);
+  --accent: oklch(79% .163 72);
+  --accent-hover: oklch(75% .163 70);
+  --on-accent: oklch(26% .05 60);
+  --good: oklch(45% .11 155);
+  --good-soft: oklch(45% .11 155 / .18);
+  --focus: oklch(50% .08 215);
+  --lift: 0 1px 2px oklch(27% .035 215 / .12), 0 8px 24px -6px oklch(27% .035 215 / .22);
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --ground: oklch(22% .018 215);
+  --raised: oklch(27% .021 215);
+  --hover: oklch(31.6% .025 215);
+  --chosen: oklch(36% .036 215);
+  --tile: oklch(45% .024 215);
+  --line: oklch(35% .02 215);
+  --view: #3c3c3c;
+  --text: oklch(95% .009 215);
+  --muted: oklch(74% .022 215);
+  --faint: oklch(58% .026 215);
+  --accent: oklch(82% .155 78);
+  --accent-hover: oklch(86.5% .125 82);
+  --on-accent: oklch(25% .05 60);
+  --good: oklch(80% .14 155);
+  --good-soft: oklch(80% .14 155 / .2);
+  --focus: var(--accent);
+  --lift: 0 8px 24px -6px oklch(10% .02 215 / .6);
+}

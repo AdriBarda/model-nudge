@@ -14,17 +14,17 @@ export class Thumbs {
       if (url) this.put(m.id, url); else missing.push(m);
     }
     if (!missing.length) return;
-    const view = await View.open(document.createElement('canvas'), 1).catch(() => null);
+    const view = await View.open(document.createElement('canvas'), 'none', 1).catch(() => null);
     if (!view) return;   // the list works without pictures
-    view.resize(320, 320, 1);
     for (const m of missing) {
       while (this.busy() && run === this.run) await new Promise(r => setTimeout(r, 100));   // never in the way of the hand on the mouse
       if (run !== this.run) break;
       try {
+        view.resize(176, 176, 1);
         const facts = await view.show(m.id, () => desk.model(m.id));
         if (run !== this.run) break;
         if (facts) {
-          const url = view.picture(320, 320, 0.86);
+          const url = view.picture(176, 176, 'image/png');   // see-through, for any theme
           this.put(m.id, url);
           await desk.keepThumb(m.id, url);
         }

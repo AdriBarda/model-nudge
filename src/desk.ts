@@ -20,5 +20,6 @@ export const desk = {
   final: (id: string, on: boolean) => invoke<Status>('set_final', { id, on }),
   send: (drafts: (Item & { image: string | null })[]) => invoke<Status>('send_review', { drafts }),
   text: (items: Item[]) => invoke<string>('review_text', { items }),
+  theme: (chosen: string, dark: boolean) => invoke<void>('set_theme', { chosen, dark }),
   onChange: (then: () => void) => listen('changed', then),
 };

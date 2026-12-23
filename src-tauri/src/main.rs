@@ -11,7 +11,7 @@ use asset_review_core::{Choice, Item, Model, Project};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
-use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
+use tauri::{ipc::Response, webview::PageLoadEvent, window::Color, AppHandle, Emitter, Manager, State, Theme, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 struct Open {
@@ -21,6 +21,10 @@ struct Open {
 
 #[derive(Default)]
 struct Desk(Mutex<Option<Open>>);
+
+/// --ground in src/tokens.css, seen for a moment while the window is resized.
+const LIGHT: Color = Color(241, 247, 249, 255);
+const DARK: Color = Color(17, 29, 32, 255);
 
 type Answer<T> = Result<T, String>;
 
@@ -152,12 +156,12 @@ fn read_model(desk: State<Desk>, id: String) -> Answer<Response> {
 #[tauri::command(async)]
 fn read_thumb(desk: State<Desk>, id: String) -> Answer<Option<String>> {
     let p = desk.project()?;
-    Ok(p.read_thumb(&p.model(&id).map_err(say)?).map(|d| format!("data:image/jpeg;base64,{}", STANDARD.encode(d))))
+    Ok(p.read_thumb(&p.model(&id).map_err(say)?).map(|d| format!("data:image/png;base64,{}", STANDARD.encode(d))))
 }
 
 fn picture(url: &str) -> Answer<Vec<u8>> {
-    let data = url.strip_prefix("data:image/jpeg;base64,").ok_or("Not a JPEG")?;
-    STANDARD.decode(data).map_err(say)
+    let data = url.strip_prefix("data:image/").and_then(|u| u.split_once(";base64,")).ok_or("Not a picture")?;
+    STANDARD.decode(data.1).map_err(say) // the project checks the kind of picture by its contents
 }
 
 #[tauri::command(async)]
@@ -193,11 +197,30 @@ fn review_text(desk: State<Desk>, items: Vec<Item>) -> Answer<String> {
     Ok(desk.project()?.text(&items))
 }
 
+/// Dress the frame of the window like the page.
+#[tauri::command]
+fn set_theme(window: WebviewWindow, chosen: String, dark: bool) -> Answer<()> {
+    let fixed = match chosen.as_str() {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    };
+    window.set_theme(fixed).map_err(say)?;
+    let back = if dark { DARK } else { LIGHT };
+    window.set_background_color(Some(back)).map_err(say)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Desk::default())
-        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text])
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, set_theme])
+        // The window starts hidden, so that it never flashes in the wrong colour.
+        .on_page_load(|view, page| {
+            if page.event() == PageLoadEvent::Finished {
+                let _ = view.window().show();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("the window could not be opened");
 }

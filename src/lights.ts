@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-// Backgrounds stay neutral grey in every light, so colours can be judged against them.
-export interface Light { name: string; back: string; key: string; power: number; from: [number, number, number]; around: number; sky?: [string, string, string] }
+/** What the model stands in front of: one for each theme, one for reviews and one for thumbnails. */
+export type Paper = 'light' | 'dark' | 'review' | 'none';
+
+// Backgrounds are pure grey in every light and theme, so colours can be judged against them.
+export interface Light { name: string; back: Record<'light' | 'dark' | 'review', string>; key: string; power: number; from: [number, number, number]; around: number; sky?: [string, string, string] }
 export const LIGHTS: Record<string, Light> = {
-  studio: { name: 'Studio', back: '#767676', key: '#ffffff', power: 1.9, from: [-0.5, 0.8, 0.6], around: 0.75 },
-  day: { name: 'Day', back: '#a3a3a3', key: '#fff1d6', power: 4, from: [0.6, 0.75, 0.5], around: 0.9, sky: ['#5f9be6', '#dcebfa', '#8f8a80'] },
-  dusk: { name: 'Dusk', back: '#565656', key: '#ffb27a', power: 3.6, from: [-0.8, 0.32, 0.5], around: 0.8, sky: ['#34408f', '#d99aa8', '#4a4360'] },
-  dark: { name: 'Dark', back: '#1b1b1b', key: '#b9ccff', power: 0.7, from: [0.4, 0.8, 0.4], around: 0.16, sky: ['#2a3566', '#46507d', '#1d1f2c'] },
+  studio: { name: 'Studio', back: { light: '#e2e2e2', dark: '#3c3c3c', review: '#767676' }, key: '#ffffff', power: 1.9, from: [-0.5, 0.8, 0.6], around: 0.75 },
+  day: { name: 'Day', back: { light: '#f0f0f0', dark: '#5c5c5c', review: '#a3a3a3' }, key: '#fff1d6', power: 4, from: [0.6, 0.75, 0.5], around: 0.9, sky: ['#5f9be6', '#dcebfa', '#8f8a80'] },
+  dusk: { name: 'Dusk', back: { light: '#b4b4b4', dark: '#2c2c2c', review: '#565656' }, key: '#ffb27a', power: 3.6, from: [-0.8, 0.32, 0.5], around: 0.8, sky: ['#34408f', '#d99aa8', '#4a4360'] },
+  dark: { name: 'Dark', back: { light: '#4a4a4a', dark: '#151515', review: '#1b1b1b' }, key: '#b9ccff', power: 0.7, from: [0.4, 0.8, 0.4], around: 0.16, sky: ['#2a3566', '#46507d', '#1d1f2c'] },
 };
 
 /** Reflections and soft light for each entry above, made once. */

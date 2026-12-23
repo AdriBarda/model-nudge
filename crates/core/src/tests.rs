@@ -167,8 +167,9 @@ fn thumbnails_follow_the_model() {
     f.put("a.glb", "1");
     let p = f.open();
     let before = p.models().unwrap().remove(0);
-    p.write_thumb(&before, JPEG).unwrap();
-    assert_eq!(p.read_thumb(&before).unwrap(), JPEG);
+    p.write_thumb(&before, b"\x89PNG").unwrap();
+    assert!(p.write_thumb(&before, JPEG).is_err());
+    assert_eq!(p.read_thumb(&before).unwrap(), b"\x89PNG");
     f.put("a.glb", "22");
     assert!(p.read_thumb(&p.models().unwrap()[0]).is_none());
 }
