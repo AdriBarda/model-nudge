@@ -96,6 +96,21 @@ pub struct Model {
     pub modified: u64,
 }
 
+impl Model {
+    fn new(short: &Path, meta: &fs::Metadata) -> Model {
+        let parts: Vec<_> = short.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        let (name, folders) = parts.split_last().map_or(("", &[][..]), |(n, f)| (n.as_str(), f));
+        let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+        Model {
+            id: parts.join("/"),
+            title: title_of(name.get(..name.len().saturating_sub(4)).unwrap_or(name)),
+            group: folders.iter().map(|p| title_of(p)).collect::<Vec<_>>().join(" / "),
+            bytes: meta.len(),
+            modified: modified.map_or(0, |d| d.as_millis() as u64),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct View {
     pub light: String,
@@ -230,17 +245,9 @@ impl Project {
                         folders.push((entry.path(), depth + 1));
                     }
                 } else if kind.is_file() && name.to_lowercase().ends_with(".glb") {
-                    let (Ok(meta), path) = (entry.metadata(), entry.path()) else { continue };
-                    let Ok(short) = path.strip_prefix(&top) else { continue };
-                    let parts: Vec<_> = short.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-                    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
-                    found.push(Model {
-                        id: parts.join("/"),
-                        title: title_of(&name[..name.len() - 4]),
-                        group: parts[..parts.len() - 1].iter().map(|p| title_of(p)).collect::<Vec<_>>().join(" / "),
-                        bytes: meta.len(),
-                        modified: modified.map_or(0, |d| d.as_millis() as u64),
-                    });
+                    if let Some(model) = entry.path().strip_prefix(&top).ok().zip(entry.metadata().ok()).map(|(short, meta)| Model::new(short, &meta)) {
+                        found.push(model);
+                    }
                 }
             }
         }
@@ -262,6 +269,12 @@ impl Project {
             return refuse(format!("\"{id}\" is not a model of this project"));
         }
         Ok(real)
+    }
+
+    pub fn model(&self, id: &str) -> Result<Model> {
+        let path = self.model_path(id)?;
+        let meta = path.metadata().map_err(|e| Error::Io(path.clone(), e))?;
+        Ok(Model::new(Path::new(id), &meta))
     }
 
     pub fn finals(&self) -> Result<BTreeSet<String>> {

@@ -38,6 +38,9 @@ fn finds_models_and_names_them() {
     let all = f.open().models().unwrap();
     let seen: Vec<_> = all.iter().map(|m| (m.id.as_str(), m.title.as_str(), m.group.as_str(), m.bytes)).collect();
     assert_eq!(seen, [("oak_chair.glb", "Oak chair", "", 1), ("props/big-barrel.GLB", "Big barrel", "Props", 2)]);
+    for m in &all {
+        assert_eq!(&f.open().model(&m.id).unwrap(), m);
+    }
 }
 
 #[test]
