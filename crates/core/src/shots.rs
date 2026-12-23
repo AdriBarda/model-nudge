@@ -153,7 +153,7 @@ impl Project {
                 };
             }
             if start.elapsed() > PICK_UP && fs::remove_file(mine.file("json")).is_ok() {
-                return refuse(format!("No app answers. Ask the reviewer to open {} in the current version of Asset Review", self.root().display()));
+                return refuse(format!("No app answers. Ask the reviewer to open {} in the current version of Model Nudge", self.root().display()));
             }
             if start.elapsed() > FINISH {
                 return refuse("The app has not finished the picture. Try again");

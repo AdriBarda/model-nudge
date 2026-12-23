@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use asset_review_core::{is_part, Ask, Before, Choice, Floor, Item, Look, Model, Project, Shot, Sky, Work, FORMATS, PANORAMAS, PICTURES};
+use model_nudge_core::{is_part, is_state, Ask, Before, Choice, Floor, Item, Look, Model, Project, Shot, Sky, Work, FORMATS, PANORAMAS, PICTURES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
@@ -122,14 +122,14 @@ fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
         if event.kind.is_access() {
             return;
         }
-        if event.paths.iter().any(|p| p.extension().is_some_and(|e| e == "json") && p.parent().is_some_and(|d| d.ends_with(".asset-review/asks"))) {
+        if event.paths.iter().any(|p| p.extension().is_some_and(|e| e == "json") && is_state(p) && p.parent().is_some_and(|d| d.ends_with("asks"))) {
             let asks = asked.take_asks(); // here, because the window may be busy with a model
             if !asks.is_empty() {
                 window.state::<Asks>().lock().extend(asks);
                 let _ = window.emit("asked", ());
             }
         }
-        for path in event.paths.iter().filter(|p| !p.components().any(|c| c.as_os_str() == ".asset-review")) {
+        for path in event.paths.iter().filter(|p| !is_state(p)) {
             let ending = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             if is_part(path) || matches!(ending.as_str(), "json" | "glsl") || FORMATS.contains(&ending.as_str()) {
                 let _ = send.send(is_part(path));
@@ -150,9 +150,9 @@ fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
     Some(watcher)
 }
 
-/// Where the last folder is written down. Tests point ASSET_REVIEW_CONFIG somewhere else.
+/// Where the last folder is written down. Tests point MODEL_NUDGE_CONFIG somewhere else.
 fn memory(app: &AppHandle) -> Option<PathBuf> {
-    let own = std::env::var_os("ASSET_REVIEW_CONFIG").map(PathBuf::from);
+    let own = std::env::var_os("MODEL_NUDGE_CONFIG").map(PathBuf::from);
     own.or_else(|| app.path().app_config_dir().ok()).map(|d| d.join("last-folder.txt"))
 }
 
@@ -166,7 +166,7 @@ fn open(app: &AppHandle, folder: &Path) -> Answer<Folder> {
     }
     let watcher = watch(app, &project);
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_title(&format!("{} · Asset Review", project.title()));
+        let _ = window.set_title(&format!("{} · Model Nudge", project.title()));
     }
     let last = app.state::<Desk>().lock().replace(Open { project, _watcher: watcher });
     last.inspect(|o| app.state::<Asks>().drop(&o.project));
@@ -302,8 +302,8 @@ fn review_text(desk: State<Desk>, items: Vec<Item>) -> Answer<String> {
 
 /// The command that was built next to this program, or its name if there is none.
 fn command() -> String {
-    let beside = std::env::current_exe().ok().map(|me| me.with_file_name(format!("asset-review{}", std::env::consts::EXE_SUFFIX))).filter(|p| p.is_file());
-    beside.map_or("asset-review".into(), |p| format!("\"{}\"", p.display()))
+    let beside = std::env::current_exe().ok().map(|me| me.with_file_name(format!("model-nudge{}", std::env::consts::EXE_SUFFIX))).filter(|p| p.is_file());
+    beside.map_or("model-nudge".into(), |p| format!("\"{}\"", p.display()))
 }
 
 #[tauri::command(async)]

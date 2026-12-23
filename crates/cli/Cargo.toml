@@ -1,13 +1,13 @@
 [package]
-name = "asset-review-cli"
+name = "model-nudge-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "asset-review"
+name = "model-nudge"
 path = "src/main.rs"
 
 [dependencies]
-asset-review-core.workspace = true
+model-nudge-core.workspace = true
 serde_json.workspace = true

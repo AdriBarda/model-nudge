@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { allow, cli, close, differ, finish, helpers, ok, open, out, root, run, sleep, temp, until } from './window.mjs';
 
 const work = join(temp, 'Shop models');
-await cp(join(root, 'examples'), work, { recursive: true, filter: f => !f.includes('.asset-review') });
+await cp(join(root, 'examples'), work, { recursive: true, filter: f => !/[\\/]\.[^\\/]*$/.test(f) });
 
 await finish(async () => {
   let page = await open(work);
@@ -19,7 +19,7 @@ await finish(async () => {
   ok('takes its title from the folder', await text('#project') === 'Shop models');
   ok('opens the first model', await shown());
   ok('every thumbnail appears', await until(async () => (await page.$$('.row img')).length === 3, 30000));
-  ok('thumbnails are kept on disk', (await until(async () => { const f = await readdir(join(work, '.asset-review/thumbs')).catch(() => []); return f.length === 3 && f; }))?.length === 3);
+  ok('thumbnails are kept on disk', (await until(async () => { const f = await readdir(join(work, '.model-nudge/thumbs')).catch(() => []); return f.length === 3 && f; }))?.length === 3);
   await look('1-window');
   let before = await pixels();
   ok('draws something', new Set(before).size > 20, new Set(before).size);
@@ -40,7 +40,7 @@ await finish(async () => {
   await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace');
   await page.reload(); await page.waitForSelector('.row'); ok('it stays closed', (await rows()).length === 1);
   await page.click('#list h3 button'); ok('and opens again', (await rows()).length === 3); await shown();
-  const wish = join(work, 'asset-review.json');
+  const wish = join(work, 'model-nudge.json');
   await writeFile(wish, JSON.stringify({ groups: [{ name: 'Wood', models: ['oak_*', 'three*'] }] }));
   ok('the settings can group them', await until(async () => (await groups()).join() === 'Wood 2,Furniture 1'), await groups()); await look('9-groups');
   await rm(wish); await until(async () => (await groups()).join() === 'Furniture 2,Props 1');
@@ -87,7 +87,7 @@ await finish(async () => {
   await page.click('#frame');
 
   // Floors. The system dialog is out of reach, so the choices are written down as the app would do it.
-  const planks = join(work, 'floors/planks_color.jpg'), list = join(work, '.asset-review/floors.json');
+  const planks = join(work, 'floors/planks_color.jpg'), list = join(work, '.model-nudge/floors.json');
   await writeFile(list, JSON.stringify([{ file: 'floors/planks_color.jpg', size: 0.8 }, { file: join(work, 'props/oak_crate.glb'), size: 2 }]));
   await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(300);
   const [first, second] = await page.$$eval('#floor option', all => all.filter(o => o.value.length > 1).map(o => [o.value, o.textContent]));
@@ -103,7 +103,7 @@ await finish(async () => {
   ok('without touching the file', (await stat(planks)).size > 1000);
 
   // Skies, written down the same way: a blue night with a small moon, and a picture of the wrong shape
-  const night = Buffer.alloc(64 * 32 * 4), book = join(work, '.asset-review/skies.json');
+  const night = Buffer.alloc(64 * 32 * 4), book = join(work, '.model-nudge/skies.json');
   for (let i = 0; i < 64 * 32; i++) night.set(Math.floor(i / 64) === 8 && i % 64 === 40 ? [255, 240, 200, 134] : [20, 30, 90, 127], i * 4);
   await mkdir(join(work, 'skies')); await writeFile(join(work, 'skies/aurora_night.hdr'), Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n'), night]));
   await writeFile(book, JSON.stringify([{ file: 'skies/aurora_night.hdr', power: 1 }, { file: planks, power: 1 }]));
@@ -128,7 +128,7 @@ await finish(async () => {
   await page.click('#final');
   ok('a final model is locked', await until(async () => await page.$eval('#write', e => e.hidden) && !(await page.$('[data-id="props/oak_crate.glb"] input'))));
   ok('with a padlock in the list', !!(await page.$('[data-id="props/oak_crate.glb"] .lock')));
-  ok('and written down', JSON.parse(await readFile(join(work, '.asset-review/final.json'), 'utf8'))[0] === 'props/oak_crate.glb');
+  ok('and written down', JSON.parse(await readFile(join(work, '.model-nudge/final.json'), 'utf8'))[0] === 'props/oak_crate.glb');
   ok('the command lists it', (await run('final', work)).text === 'props/oak_crate.glb\n');
 
   // Review, with an agent waiting
@@ -209,7 +209,7 @@ await finish(async () => {
   ok('a note tells the agent to undo its change', /^I went back to the version/.test(await written()) && (await written()).endsWith(wrote) && await ticked(), await written());
   await go('new version is back');
   ok('and can take the new one again', worse.equals(await readFile(file)) && await sides() === 'Before,After' && await written() === wrote && !(await ticked()), [await sides(), await written()]);
-  await page.click('#compare'); ok('with one copy all the time', (await readdir(join(work, '.asset-review/before'))).filter(f => !f.endsWith('.part')).length === 2, await readdir(join(work, '.asset-review/before')));
+  await page.click('#compare'); ok('with one copy all the time', (await readdir(join(work, '.model-nudge/before'))).filter(f => !f.endsWith('.part')).length === 2, await readdir(join(work, '.model-nudge/before')));
 
   // The stool gets a new version that looks the same, so both halves have to match in everything
   const stool = join(work, 'furniture/three_legged_stool.glb'), data = await readFile(stool);
@@ -228,7 +228,7 @@ await finish(async () => {
   await page.evaluate(() => { navigator.clipboard.writeText = async words => { window.copied = words; }; });   // leave the real one alone
   await page.click('#copy'); ok('so does copying the review as text', there && await until(async () => /Copied/.test(await text('#said')) && !(await offered())) && /Three legged stool/.test(await page.evaluate(() => window.copied)));
   await tick('furniture/three_legged_stool.glb');
-  await until(async () => (await run('next', work, '--now')).text); ok('with one copy for each model', (await readdir(join(work, '.asset-review/before'))).length === 2, await readdir(join(work, '.asset-review/before')));
+  await until(async () => (await run('next', work, '--now')).text); ok('with one copy for each model', (await readdir(join(work, '.model-nudge/before'))).length === 2, await readdir(join(work, '.model-nudge/before')));
 
   await writeFile(join(work, 'broken.glb'), 'not a model');
   ok('a new file joins the list', await until(async () => (await rows()).length === 4));
@@ -253,7 +253,7 @@ await finish(async () => {
   // The window has no other powers
   const call = (cmd, args) => page.evaluate((c, a) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', e => String(e)), cmd, args);
   await writeFile(join(temp, 'secret.glb'), 'x');
-  for (const id of ['../secret.glb', join(temp, 'secret.glb'), 'asset-review.json']) ok(`cannot read ${id}`, await call('read_model', { id }) !== 'allowed');
+  for (const id of ['../secret.glb', join(temp, 'secret.glb'), 'model-nudge.json']) ok(`cannot read ${id}`, await call('read_model', { id }) !== 'allowed');
   ok('cannot send a final model', /is final/.test(await call('send_review', { drafts: [{ id: 'props/oak_crate.glb', note: '', choices: {}, view: null, image: null }] })));
   ok('cannot use the dialog directly', /not allowed/.test(await call('plugin:dialog|open', { options: {} })));
   const blocked = allow.console = []; allow.words = /Content Security Policy/;

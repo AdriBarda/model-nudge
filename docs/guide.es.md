@@ -1,10 +1,10 @@
-# Cómo usar Asset Review
+# Cómo usar Model Nudge
 
 [English](guide.md) · **Español**
 
-Asset Review es una app de escritorio para dar feedback sobre modelos 3D. Miras un modelo, escribes qué hay que cambiar y pulsas un botón. Tu agente de programación recibe la nota junto con una imagen de lo que estabas viendo, cambia el archivo, y la versión nueva aparece en la ventana.
+Model Nudge es una app de escritorio para dar feedback sobre modelos 3D. Miras un modelo, escribes qué hay que cambiar y pulsas un botón. Tu agente de programación recibe la nota junto con una imagen de lo que estabas viendo, cambia el archivo, y la versión nueva aparece en la ventana.
 
-Esta guía va desde instalar la app hasta trabajar con un agente. Lee las tres primeras secciones en orden y consulta el resto cuando lo necesites. La app está en inglés, así que los botones aparecen aquí con su nombre original. La referencia completa está en el [README](../README.md), también en inglés.
+Esta guía va desde instalar la app hasta trabajar con un agente. Lee las tres primeras secciones en orden y consulta el resto cuando lo necesites. La app está en inglés, así que los botones aparecen aquí con su nombre original. La [referencia completa](reference.md) también está en inglés.
 
 1. [Instálala](#1-instálala)
 2. [Tu primera review](#2-tu-primera-review)
@@ -28,8 +28,8 @@ npm run build
 
 La primera compilación tarda un rato. Deja dos programas en `target/release`:
 
-- **`asset-review-app`** es la ventana en la que trabajas.
-- **`asset-review`** es un pequeño comando que ejecuta tu agente para recibir tus reviews.
+- **`model-nudge-app`** es la ventana en la que trabajas.
+- **`model-nudge`** es un pequeño comando que ejecuta tu agente para recibir tus reviews.
 
 Déjalos en la misma carpeta. Así la app sabe dónde está el comando y se lo dice a tu agente.
 
@@ -37,7 +37,7 @@ Déjalos en la misma carpeta. Así la app sabe dónde está el comando y se lo d
 
 Pruébalo una vez sin agente, para ver qué recibiría.
 
-1. Abre `target/release/asset-review-app`.
+1. Abre `target/release/model-nudge-app`.
 2. Pulsa **Open folder…** y elige la carpeta `examples` de este repositorio. Si la app se abre con otra carpeta, pulsa **Open…**.
 3. Haz clic en **Desk lamp** en la lista. Arrastra sobre el modelo para girarlo.
 4. En **What should change?**, escribe `Haz la pantalla más ancha.` El modelo queda marcado en la lista: ya forma parte de tu review.
@@ -46,19 +46,19 @@ Pruébalo una vez sin agente, para ver qué recibiría.
 La ventana dice que hay una review esperando. Ahora haz tú de agente. En una terminal, en la carpeta de este repositorio, ejecuta:
 
 ```sh
-target/release/asset-review next --now examples
+target/release/model-nudge next --now examples
 ```
 
 El comando imprime tu review:
 
 ```text
-Asset review, 1 item. Look at each picture, then change the model as its note asks.
+Model review, 1 item. Look at each picture, then change the model as its note asks.
 
 1. Desk lamp
-   file: /home/me/asset-review/examples/furniture/desk_lamp.glb
+   file: /home/me/model-nudge/examples/furniture/desk_lamp.glb
    note: Haz la pantalla más ancha.
    triangles: do not reduce them
-   picture: /home/me/asset-review/examples/.asset-review/pictures/1767225600000-1.jpg
+   picture: /home/me/model-nudge/examples/.model-nudge/pictures/1767225600000-1.jpg
    view: camera at (-0.279, 0.228, 1.026) looking at (0.113, 0.194, 0.000), glTF axes, studio light, final channel
 ```
 
@@ -72,7 +72,7 @@ Sirve cualquier agente que pueda ejecutar comandos en tu ordenador. No hay que i
 2. Pulsa **Copy instructions for an agent**.
 3. Pega el texto en el chat con tu agente.
 
-El agente lanza `asset-review next` en segundo plano. El comando espera a que envíes una review, la imprime y termina, y así el agente sabe que tiene trabajo. Cuando aparezcan un punto verde y **An agent is listening**, ya estás conectado.
+El agente lanza `model-nudge next` en segundo plano. El comando espera a que envíes una review, la imprime y termina, y así el agente sabe que tiene trabajo. Cuando aparezcan un punto verde y **An agent is listening**, ya estás conectado.
 
 ![Una review de dos modelos lista para enviar, con un agente escuchando](guide-review.png)
 
@@ -91,7 +91,7 @@ No hace falta que esperes al agente. Si envías una review mientras está ocupad
 **¿Tu agente no puede ejecutar comandos en segundo plano?** Entonces la espera lo bloquea, y puede que se rinda a los pocos minutos. Dile que no espere. Después de pulsar **Send**, pídele que ejecute esto:
 
 ```sh
-asset-review next --now
+model-nudge next --now
 ```
 
 Usa el comando con la ruta completa y la carpeta que salen en las instrucciones copiadas, y añade `--now`.
@@ -127,7 +127,7 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 - **Turn** hace que la vista gire sin parar.
 - **Animate** reproduce la primera animación. Este botón solo sale si el modelo tiene alguna.
 - **Scale** pone al lado una figura de 1,8 m de alto.
-- **Compare** muestra a la izquierda la versión que enviaste y a la derecha la nueva, con una línea que puedes arrastrar. Los datos enseñan las dos cifras. Este botón solo sale si el modelo ha cambiado desde que lo enviaste, y [no con todos los formatos](../README.md#compare-before-and-after).
+- **Compare** muestra a la izquierda la versión que enviaste y a la derecha la nueva, con una línea que puedes arrastrar. Los datos enseñan las dos cifras. Este botón solo sale si el modelo ha cambiado desde que lo enviaste, y [no con todos los formatos](reference.md#compare-before-and-after).
 
 ### Volver a la versión anterior
 
@@ -180,11 +180,11 @@ Copia el cielo, el sol, la niebla, el suelo, los materiales y los colores de tu 
 - Para el cielo, abre **Light** y elige **Choose a sky…**. Tiene que ser una imagen de 360°, el doble de ancha que de alta. Los `.hdr` y `.exr` dan la mejor luz.
 - Para el suelo, abre **Floor** y elige **Choose a file…**. Puede ser un `.glb` con un trozo de terreno o una imagen que se repite.
 
-El README explica [cómo exportar un cielo](../README.md#sky) desde Godot, Unity, Unreal y Blender.
+La referencia explica [cómo exportar un cielo](reference.md#sky) desde Godot, Unity, Unreal y Blender.
 
 ## 8. Prepara la carpeta de tu proyecto
 
-La app funciona con cualquier carpeta tal como está. Para adaptarla a tu proyecto, pon un archivo llamado `asset-review.json` en la carpeta que abres. Todo lo que lleva es opcional, y la app lo vuelve a leer cada vez que lo guardas.
+La app funciona con cualquier carpeta tal como está. Para adaptarla a tu proyecto, pon un archivo llamado `model-nudge.json` en la carpeta que abres. Todo lo que lleva es opcional, y la app lo vuelve a leer cada vez que lo guardas.
 
 ```json
 {
@@ -214,27 +214,27 @@ La app funciona con cualquier carpeta tal como está. Para adaptarla a tu proyec
 | `groups` | Grupos propios para la lista, sin mover archivos. `*` vale por cualquier cosa |
 | `choices` | Casillas junto a cada nota. El agente lee el texto `on` si la marcas y el texto `off` si no. Las tuyas sustituyen a **Reduce triangles** |
 
-En el README están [los demás ajustes](../README.md#settings).
+En la referencia están [los demás ajustes](reference.md#settings).
 
 ### Qué archivos abre
 
-`.glb`, `.gltf` y `.vrm` son los que mejor funcionan, porque definen el tamaño, los materiales y las texturas. También abre `.fbx`, `.dae`, `.usdz`, `.obj`, `.ply` y `.stl`, [con algunos límites](../README.md#formats).
+`.glb`, `.gltf` y `.vrm` son los que mejor funcionan, porque definen el tamaño, los materiales y las texturas. También abre `.fbx`, `.dae`, `.usdz`, `.obj`, `.ply` y `.stl`, [con algunos límites](reference.md#formats).
 
 ### Qué subir a Git
 
 | Sube | Para que tu equipo comparta |
 | --- | --- |
-| `asset-review.json` | Los ajustes |
-| `.asset-review/final.json` | Qué modelos son definitivos |
+| `model-nudge.json` | Los ajustes |
+| `.model-nudge/final.json` | Qué modelos son definitivos |
 | `look/` | El aspecto de tu juego, si lo has creado |
 
-Lo demás, como las reviews y las imágenes, la app lo guarda en `.asset-review`, y Git lo ignora.
+Lo demás, como las reviews y las imágenes, la app lo guarda en `.model-nudge`, y Git lo ignora.
 
 ## 9. Cuando algo va mal
 
 **La ventana dice que no hay ningún agente escuchando.** Tu agente ha dejado de esperar. Pídele que ejecute el comando otra vez. Las reviews que envíes mientras tanto se guardan.
 
-**La ventana dice que hay un agente escuchando, pero no pasa nada.** Puede que el comando siga en marcha para un chat que ya cerraste. Ha recogido tu review y nadie la ha leído. Cierra el proceso `asset-review` y recupera la review como se explica a continuación.
+**La ventana dice que hay un agente escuchando, pero no pasa nada.** Puede que el comando siga en marcha para un chat que ya cerraste. Ha recogido tu review y nadie la ha leído. Cierra el proceso `model-nudge` y recupera la review como se explica a continuación.
 
 **La línea de encima de la lista dice que no hay señales de trabajo.** En ese tiempo el agente no ha guardado nada ni ha pedido fotos. Puede que esté con algo largo o que se haya parado. Mira su chat.
 
@@ -244,7 +244,7 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.asset-review`
 
 **El agente dice que ninguna app responde.** Abre la app con la carpeta de los modelos. Si ya está abierta, ciérrala y vuelve a abrirla, por si es una versión más antigua que el comando.
 
-**Se ha perdido una review.** Mueve su archivo de `.asset-review/done` a `.asset-review/inbox`. Los archivos se llaman según la hora de envío, así que el último es el más reciente. La recibirá el próximo agente que pregunte.
+**Se ha perdido una review.** Mueve su archivo de `.model-nudge/done` a `.model-nudge/inbox`. Los archivos se llaman según la hora de envío, así que el último es el más reciente. La recibirá el próximo agente que pregunte.
 
 **El agente dice que el comando no existe.** `npm run dev` no lo compila. Ejecuta `npm run build` y abre la app desde `target/release`, o ejecuta `cargo install --path crates/cli`. Después, copia las instrucciones de nuevo.
 
@@ -254,7 +254,7 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.asset-review`
 
 **Un modelo no se abre por culpa de KTX2.** Esas texturas todavía no son compatibles. Expórtalo con texturas PNG, JPEG o WebP.
 
-**Los ajustes no funcionan.** La ventana muestra qué falla en `asset-review.json`. Un ajuste con el nombre mal escrito también es un error.
+**Los ajustes no funcionan.** La ventana muestra qué falla en `model-nudge.json`. Un ajuste con el nombre mal escrito también es un error.
 
 ## 10. Coste y seguridad
 
@@ -268,4 +268,4 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.asset-review`
 
 **¿Puede una review hacer que mi agente haga otra cosa?** Las instrucciones dicen que una review solo pide cambios en los modelos. Eso ayuda, pero lo que de verdad limita a un agente son los permisos que le das.
 
-**¿Es seguro abrir la carpeta de otra persona?** La ventana no puede usar la red ni iniciar programas, así que puedes mirar los modelos. Antes de conectar un agente, revisa dos sitios, porque su texto le llega: `choices` en `asset-review.json` y cualquier review que ya esté en `.asset-review/inbox`.
+**¿Es seguro abrir la carpeta de otra persona?** La ventana no puede usar la red ni iniciar programas, así que puedes mirar los modelos. Antes de conectar un agente, revisa dos sitios, porque su texto le llega: `choices` en `model-nudge.json` y cualquier review que ya esté en `.model-nudge/inbox`.

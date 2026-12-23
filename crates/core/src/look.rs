@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::floors::ending;
 use crate::formats::changed;
-use crate::{read_json, refuse, Error, Project, Result, SETTINGS};
+use crate::{read_json, refuse, Error, Project, Result, OLD_SETTINGS, SETTINGS};
 
 const MANUAL: &str = include_str!("../../../docs/look.md");
 
@@ -33,10 +33,10 @@ pub struct Look {
     pub shaders: BTreeMap<String, String>,
 }
 
-pub(crate) fn check(path: &str) -> Result<()> {
+pub(crate) fn check(path: &str, settings: &str) -> Result<()> {
     let inside = Path::new(path).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
     if !inside || ending(Path::new(path)) != "json" {
-        return refuse(format!("\"look\" in {SETTINGS} must be a .json file inside the project"));
+        return refuse(format!("\"look\" in {settings} must be a .json file inside the project"));
     }
     Ok(())
 }
@@ -92,7 +92,7 @@ impl Project {
     pub fn look_guide(&self, command: &str) -> String {
         let root = self.root.display();
         format!(
-            "Make the models of this folder look in Asset Review as they do in my game:\n\n{root}\n\n\
+            "Make the models of this folder look in Model Nudge as they do in my game:\n\n{root}\n\n\
              Run this and follow what it prints:\n\n{command} look \"{root}\"\n\n\
              Read the sky, ground, light, materials and effects from the code of my game. If you cannot find the game from here, ask me where it is. Do not change the game or the models.\n"
         )
@@ -102,7 +102,7 @@ impl Project {
     pub fn look_manual(&self) -> String {
         let file = self.look_file().unwrap_or_else(|| self.root.join("look").join("look.json"));
         let there = if file.is_file() { "exists already" } else { "does not exist yet" };
-        format!("{MANUAL}\n## This folder\n\n- Settings: {}\n- Look: {} ({there})\n- Result: {} and {}\n", self.root.join(SETTINGS).display(), file.display(), self.state("look.log").display(), self.state("look.jpg").display())
+        format!("{MANUAL}\n## This folder\n\n- Settings: {}\n- Look: {} ({there})\n- Result: {} and {}\n", self.root.join(crate::name_in(&self.root, SETTINGS, OLD_SETTINGS)).display(), file.display(), self.state("look.log").display(), self.state("look.jpg").display())
     }
 
     /// A model that the look puts in the distance.

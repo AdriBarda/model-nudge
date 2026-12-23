@@ -1,6 +1,6 @@
 # Make the models look as they do in the game
 
-Asset Review can draw the models with the sky, ground, light, materials and effects of a game. They are a **look**: one JSON file and a few small shaders in a folder of the project. The game does not run, and the look can only paint: it reaches no files and starts nothing.
+Model Nudge can draw the models with the sky, ground, light, materials and effects of a game. They are a **look**: one JSON file and a few small shaders in a folder of the project. The game does not run, and the look can only paint: it reaches no files and starts nothing.
 
 This text is for the agent that writes the look.
 
@@ -8,9 +8,9 @@ This text is for the agent that writes the look.
 
 1. Find in the code of the game what draws the picture: sky, sun, ambient light, fog, exposure and tone curve, bloom, ground, the shaders of its materials, and the lamps and fires that it adds to models.
 2. Write `look/look.json` and its `.glsl` files in the project. Copy formulas and numbers from the game instead of guessing them.
-3. Add `"look": "look/look.json"` to `asset-review.json`. Keep what is there. Without that file, create it with only this setting.
-4. Ask the person to open the folder in Asset Review. The window follows every change you save. A few frames later it writes `.asset-review/look.log`, with the mistakes by file and line, or `The look works.`. It then also writes `.asset-review/look.jpg`, a picture of the model on screen.
-5. Compare that picture with one of the game, taken in the same light, and correct the look until they agree. Try it with models of every kind of material: `asset-review picture <model> --light "<name>"` gets a picture of any of them from the open window, without changing what the person sees. `--help` has the other angles.
+3. Add `"look": "look/look.json"` to `model-nudge.json`. Keep what is there. Without that file, create it with only this setting.
+4. Ask the person to open the folder in Model Nudge. The window follows every change you save. A few frames later it writes `.model-nudge/look.log`, with the mistakes by file and line, or `The look works.`. It then also writes `.model-nudge/look.jpg`, a picture of the model on screen.
+5. Compare that picture with one of the game, taken in the same light, and correct the look until they agree. Try it with models of every kind of material: `model-nudge picture <model> --light "<name>"` gets a picture of any of them from the open window, without changing what the person sees. `--help` has the other angles.
 
 Do not change the game or the models for this.
 

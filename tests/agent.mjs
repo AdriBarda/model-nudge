@@ -5,18 +5,18 @@ import { join } from 'node:path';
 import { allow, cli, close, differ, finish, helpers, ok, open, out, root, run, sleep, temp, until } from './window.mjs';
 
 const work = join(temp, 'Shop models'), at = (...p) => join(work, ...p);
-await cp(join(root, 'examples'), work, { recursive: true, filter: f => !f.includes('.asset-review') });
+await cp(join(root, 'examples'), work, { recursive: true, filter: f => !/[\\/]\.[^\\/]*$/.test(f) });
 const lamp = 'furniture/desk_lamp.glb', stool = 'furniture/three_legged_stool.glb', crate = 'props/oak_crate.glb';
-const left = name => readdir(at('.asset-review', name)).catch(() => []);
+const left = name => readdir(at('.model-nudge', name)).catch(() => []);
 /** Ask as the command does, which takes too long to start to keep the app busy with several at once. */
 let asked = 0;
 async function ask(model, more = {}) {
-  const name = `${Date.now()}-${++asked}`, file = kind => at('.asset-review/asks', `${name}.${kind}`);
-  await mkdir(at('.asset-review/asks'), { recursive: true });
+  const name = `${Date.now()}-${++asked}`, file = kind => at('.model-nudge/asks', `${name}.${kind}`);
+  await mkdir(at('.model-nudge/asks'), { recursive: true });
   await writeFile(file('part'), JSON.stringify({ model, from: null, at: null, light: null, channel: 'final', before: false, draft: null, ...more })); await rename(file('part'), file('json'));
   const answer = JSON.parse(await until(() => readFile(file('answer'), 'utf8').catch(() => ''), 30000) || '{"trouble":"no answer"}');
   for (const kind of ['taken', 'answer']) await rm(file(kind), { force: true });
-  return { ...answer, file: at('.asset-review/shots', `${name}.jpg`) };
+  return { ...answer, file: at('.model-nudge/shots', `${name}.jpg`) };
 }
 
 await finish(async () => {
@@ -73,7 +73,7 @@ await finish(async () => {
 
   for (const [name, args, words] of [
     ['a light that does not exist', [at(lamp), '--light', 'Moon'], /There are Studio; Day; Dusk; Dark/], ['a side that does not exist', [at(lamp), '--from', 'inside'], /front, back/],
-    ['a file elsewhere', [other], /opened in Asset Review/], ['an earlier version that was not kept', [at(stool), '--before'], /no earlier version/], ['a broken draft', [at(lamp), '--draft', join(work, 'broken.glb')], /./],
+    ['a file elsewhere', [other], /opened in Model Nudge/], ['an earlier version that was not kept', [at(stool), '--before'], /no earlier version/], ['a broken draft', [at(lamp), '--draft', join(work, 'broken.glb')], /./],
   ]) {
     if (name.includes('broken')) await writeFile(join(work, 'broken.glb'), 'not a model');
     const p = await run('picture', ...args); ok(`${name} is explained`, p.code === 1 && !p.text && words.test(p.err), p);
@@ -117,8 +117,8 @@ await finish(async () => {
   // An agent that never says so, and waits for the next review
   await shown(); await page.type('#note', 'Again.'); await page.click('#go'); await until(async () => /Sent/.test(await text('#said'))); await run('next', work, '--now');
   const ago = minutes => new Date(Date.now() - minutes * 60_000), reviews = (await left('done')).sort().reverse();
-  for (const [i, f] of reviews.entries()) await utimes(at('.asset-review/done', f), ago(21 + 60 * i), ago(21 + 60 * i));
-  await utimes(at(lamp), ago(20), ago(20)); await writeFile(at('.asset-review/working'), JSON.stringify({ id: lamp, at: +ago(20) }));
+  for (const [i, f] of reviews.entries()) await utimes(at('.model-nudge/done', f), ago(21 + 60 * i), ago(21 + 60 * i));
+  await utimes(at(lamp), ago(20), ago(20)); await writeFile(at('.model-nudge/working'), JSON.stringify({ id: lamp, at: +ago(20) }));
   ok('an agent that does nothing for long is not at work', await until(async () => /^No sign of work for 20 minutes/.test(await bar())) && /No agent/.test(await text('#agent')) && (await stages()).desk_lamp === 'Last worked on', [await bar(), await stages()]);
   await writeFile(at(lamp), await readFile(at(crate))); ok('until it saves something', await until(async () => await bar() === 'Working on Desk lamp, 0 of 1 done'), await bar()); await sleep(1500); ok('a change alone is no ping, because it may be half done', (await pings()).length === 0, await pings());
   const waits = run('next', work); ok('waiting for the next review is', await until(async () => (await pings()).join() === lamp) && await bar() === '', [await pings(), await bar()]);

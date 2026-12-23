@@ -7,8 +7,8 @@ import puppeteer from 'puppeteer-core';
 
 if (process.platform !== 'win32') { console.log('This test needs WebView2, which only exists on Windows.'); process.exit(0); }
 export const root = resolve(import.meta.dirname, '..'), out = process.argv[2] && resolve(process.argv[2]);
-export const app = join(root, 'target/release/asset-review-app.exe'), cli = join(root, 'target/release/asset-review.exe');
-export const temp = await mkdtemp(join(tmpdir(), 'asset-review-test-')), port = 9300 + Math.floor(Math.random() * 500);
+export const app = join(root, 'target/release/model-nudge-app.exe'), cli = join(root, 'target/release/model-nudge.exe');
+export const temp = await mkdtemp(join(tmpdir(), 'model-nudge-test-')), port = 9300 + Math.floor(Math.random() * 500);
 if (out) await mkdir(out, { recursive: true });
 
 let good = 0, bad = 0;
@@ -23,7 +23,7 @@ export async function open(...args) {
   // A window that others cover stops drawing, and then a test waits for ever. These options keep it going.
   const covered = '--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding';
   // Its own profile: the test neither sees nor touches the settings of the installed app.
-  const env = { ...process.env, ASSET_REVIEW_CONFIG: join(temp, 'config'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} ${covered}` };
+  const env = { ...process.env, MODEL_NUDGE_CONFIG: join(temp, 'config'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} ${covered}` };
   // An antivirus may try out a program that was just built before it lets it start. That copy can take the port away from the real one.
   for (let left = 3; ; left--) {
     program = spawn(app, args, { env, stdio: 'inherit' });
