@@ -4,6 +4,8 @@ A desktop app to look through a folder of 3D models, write down what should chan
 
 ![The window: list of models, viewer and notes](docs/window.png)
 
+**New here? Read the guide:** [English](docs/guide.md) · [Español](docs/guide.es.md)
+
 - Opens any folder with [3D models](#formats) and follows the changes on disk.
 - Shows each texture on its own, the wireframe, four lights and a figure for scale.
 - Shows the models [as they look in your game](#make-it-look-like-your-game): its sky, light, ground, materials and effects.
