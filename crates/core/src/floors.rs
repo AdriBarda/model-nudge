@@ -31,7 +31,7 @@ pub struct Floor {
     pub size: f64,
 }
 
-fn ending(path: &Path) -> String {
+pub(crate) fn ending(path: &Path) -> String {
     path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
@@ -125,6 +125,6 @@ impl Project {
     }
 }
 
-fn id_of(file: &Path) -> String {
+pub(crate) fn id_of(file: &Path) -> String {
     crate::hash(&file.to_string_lossy())
 }

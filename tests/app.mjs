@@ -62,6 +62,18 @@ try {
   await page.type('#search', 'stool'); ok('search narrows the list', (await rows()).length === 1);
   await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace'); ok('and gives it back', (await rows()).length === 3);
 
+  const groups = () => page.$$eval('#list h3 button', all => all.map(b => [...b.children].map(c => c.textContent).join(' ')));
+  ok('folders make groups', (await groups()).join() === 'Furniture 2,Props 1', await groups());
+  await page.click('#list h3 button'); ok('a group can be closed', (await rows()).join() === 'props/oak_crate.glb' && (await groups()).length === 2, await rows());
+  await page.type('#search', 'stool'); ok('a search looks inside it', (await rows()).length === 1);
+  await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace');
+  await page.reload(); await page.waitForSelector('.row'); ok('it stays closed', (await rows()).length === 1);
+  await page.click('#list h3 button'); ok('and opens again', (await rows()).length === 3); await shown();
+  const wish = join(work, 'asset-review.json');
+  await writeFile(wish, JSON.stringify({ groups: [{ name: 'Wood', models: ['oak_*', 'three*'] }] }));
+  ok('the settings can group them', await until(async () => (await groups()).join() === 'Wood 2,Furniture 1'), await groups()); await look('9-groups');
+  await rm(wish); await until(async () => (await groups()).join() === 'Furniture 2,Props 1');
+
   // Themes and window sizes
   const colour = () => page.$eval('body', b => getComputedStyle(b).backgroundColor), seen = {};
   for (const name of ['light', 'dark']) {
@@ -119,6 +131,27 @@ try {
   await page.select('#floor', '-'); ok('and can be forgotten', await until(async () => await page.$eval('#floor', e => e.value) === '' && JSON.parse(await readFile(list, 'utf8')).length === 1));
   ok('without touching the file', (await stat(planks)).size > 1000);
 
+  // Skies, written down the same way: a blue night with a small moon, and a picture of the wrong shape
+  const night = Buffer.alloc(64 * 32 * 4), book = join(work, '.asset-review/skies.json');
+  for (let i = 0; i < 64 * 32; i++) night.set(Math.floor(i / 64) === 8 && i % 64 === 40 ? [255, 240, 200, 134] : [20, 30, 90, 127], i * 4);
+  await mkdir(join(work, 'skies')); await writeFile(join(work, 'skies/aurora_night.hdr'), Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n'), night]));
+  await writeFile(book, JSON.stringify([{ file: 'skies/aurora_night.hdr', power: 1 }, { file: planks, power: 1 }]));
+  await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(500);
+  const own = await page.$$eval('#light option', all => all.filter(o => o.value.length === 16).map(o => [o.value, o.textContent]));
+  ok('skies are named after their files', own[0]?.[1] === 'Aurora night' && own.length === 2, own);
+  const plain = await pixels(); await page.select('#light', own[0][0]); await sleep(600); const dark = await pixels(); await look('8-sky');
+  ok('a sky surrounds the model', differ(plain, dark) > 10, differ(plain, dark));
+  await page.setViewport({ width: 1440, height: 900 }); await page.select('#floor', await page.$$eval('#floor option', all => all.find(o => o.value.length === 16).value)); await sleep(400);
+  ok('the whole toolbar shows', await page.$eval('#tools', e => e.scrollWidth <= e.clientWidth)); await look('8-sky-floor');
+  await page.select('#floor', ''); await page.setViewport(null); await sleep(400);
+  await page.click('#power', { count: 3 }); await page.type('#power', '6'); await sleep(300);
+  ok('its brightness can be changed', differ(dark, await pixels()) > 5 && JSON.parse(await readFile(book, 'utf8'))[0].power === 6); await look('8-sky-bright');
+  await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(700);
+  ok('the sky is remembered', await page.$eval('#light', e => e.value) === own[0][0] && differ(plain, await pixels()) > 5);
+  await page.select('#light', own[1][0]);
+  ok('a picture of the wrong shape is explained', await until(async () => /twice as wide/.test(await text('#said')) && await page.$eval('#light', e => e.value) === 'studio'), await text('#said'));
+  await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(300);
+
   // Final
   await page.click('[data-id="props/oak_crate.glb"] button'); await shown();
   await page.click('#final');
@@ -159,6 +192,14 @@ try {
   const json = JSON.parse((await run('next', work, '--now', '--json')).text);
   ok('the command answers in JSON', json.length === 1 && json[0].items.length === 2);
   ok('nothing is delivered twice', (await run('next', work, '--now')).text === '');
+
+  await page.click('[data-id="furniture/three_legged_stool.glb"] button'); await shown(); await page.select('#channel', 'final'); await page.select('#light', own[0][0]); await sleep(600);
+  await until(async () => !/waiting/.test(await text('#agent')));   // the last review has left
+  await page.type('#note', 'Darker wood.'); await page.click('#go');
+  ok('a review in a sky is sent', await until(async () => /1 review is waiting/.test(await text('#agent'))));
+  const outside = (await run('next', work, '--now')).text; ok('and names it', /, Aurora night light, final channel/.test(outside), outside);
+  if (out) await copyFile(/picture: (.+)/.exec(outside)[1], join(out, 'sent-sky.jpg'));
+  await page.select('#light', '-'); ok('a sky can be forgotten', await until(async () => await page.$eval('#light', e => e.value) === 'studio' && JSON.parse(await readFile(book, 'utf8')).length === 1));
 
   // Files change under the window
   await page.click('[data-id="furniture/desk_lamp.glb"] button'); await shown();

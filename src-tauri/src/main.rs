@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use asset_review_core::{Choice, Floor, Item, Model, Project, PICTURES};
+use asset_review_core::{Choice, Floor, Item, Model, Project, Sky, PANORAMAS, PICTURES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,7 @@ struct Folder {
     choices: Vec<Choice>,
     models: Vec<Model>,
     floors: Vec<Floor>,
+    skies: Vec<Sky>,
     #[serde(flatten)]
     status: Status,
 }
@@ -64,7 +65,7 @@ fn status_of(p: &Project) -> Answer<Status> {
 }
 
 fn describe(p: &Project) -> Answer<Folder> {
-    Ok(Folder { root: p.root().into(), title: p.title(), choices: p.settings.choices.clone(), models: p.models().map_err(say)?, floors: p.floors().map_err(say)?, status: status_of(p)? })
+    Ok(Folder { root: p.root().into(), title: p.title(), choices: p.settings.choices.clone(), models: p.models().map_err(say)?, floors: p.floors().map_err(say)?, skies: p.skies().map_err(say)?, status: status_of(p)? })
 }
 
 /// Tell the window when models or settings change on disk, once things calm down.
@@ -238,6 +239,38 @@ fn read_floor(desk: State<Desk>, id: String, part: String) -> Answer<Response> {
     desk.project()?.read_floor(&id, &part).map(Response::new).map_err(say)
 }
 
+#[derive(Serialize)]
+struct Skies {
+    skies: Vec<Sky>,
+    chosen: Option<String>,
+}
+
+/// The user picks a picture of a sky, wherever it is.
+#[tauri::command]
+async fn choose_sky(app: AppHandle) -> Answer<Option<Skies>> {
+    let p = app.state::<Desk>().project()?;
+    let Some(picked) = app.dialog().file().add_filter("360° pictures", &PANORAMAS).blocking_pick_file() else { return Ok(None) };
+    let id = p.add_sky(&picked.into_path().map_err(say)?).map_err(say)?;
+    Ok(Some(Skies { skies: p.skies().map_err(say)?, chosen: Some(id) }))
+}
+
+#[tauri::command(async)]
+fn remove_sky(desk: State<Desk>, id: String) -> Answer<Skies> {
+    let p = desk.project()?;
+    p.remove_sky(&id).map_err(say)?;
+    Ok(Skies { skies: p.skies().map_err(say)?, chosen: None })
+}
+
+#[tauri::command(async)]
+fn power_sky(desk: State<Desk>, id: String, power: f64) -> Answer<()> {
+    desk.project()?.power_sky(&id, power).map_err(say)
+}
+
+#[tauri::command(async)]
+fn read_sky(desk: State<Desk>, id: String) -> Answer<Response> {
+    desk.project()?.read_sky(&id).map(Response::new).map_err(say)
+}
+
 /// Dress the frame of the window like the page.
 #[tauri::command]
 fn set_theme(window: WebviewWindow, chosen: String, dark: bool) -> Answer<()> {
@@ -255,7 +288,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Desk::default())
-        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor])
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_thumb, write_thumb, set_final, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky])
         // The window starts hidden, so that it never flashes in the wrong colour.
         .on_page_load(|view, page| {
             if page.event() == PageLoadEvent::Finished {

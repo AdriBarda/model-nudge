@@ -9,6 +9,8 @@
 //! .asset-review/done/        reviews already taken
 //! .asset-review/pictures/    what the reviewer saw for each note
 //! .asset-review/floors.json  grounds picked to stand the models on
+//! .asset-review/skies.json   skies picked to put around the models
+//! .asset-review/thumbs/      pictures for the list, made again when missing
 //! .asset-review/listening    renewed while an agent waits for a review
 //! ```
 
@@ -22,6 +24,8 @@ use serde::{Deserialize, Serialize};
 
 mod floors;
 pub use floors::{Floor, PICTURES};
+mod skies;
+pub use skies::{Sky, PANORAMAS};
 
 pub const SETTINGS: &str = "asset-review.json";
 const STATE: &str = ".asset-review";
@@ -62,6 +66,36 @@ pub struct Choice {
     pub off: String,
 }
 
+/// Models that are listed together, wherever their files are.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    pub name: String,
+    /// Names without `.glb`. A `*` stands for anything, and a name with a `/` is a path from the models folder.
+    pub models: Vec<String>,
+}
+
+impl Group {
+    fn has(&self, id: &str) -> bool {
+        let path = id[..id.len().saturating_sub(4)].to_lowercase();
+        let name = path.rsplit('/').next().unwrap_or(&path);
+        self.models.iter().map(|m| m.to_lowercase()).any(|m| fits(&m, if m.contains('/') { &path } else { name }))
+    }
+}
+
+/// Whether a text matches a pattern in which every `*` stands for anything.
+fn fits(pattern: &str, text: &str) -> bool {
+    let Some((start, rest)) = pattern.split_once('*') else { return pattern == text };
+    let Some(mut text) = text.strip_prefix(start) else { return false };
+    let mut parts: Vec<_> = rest.split('*').collect();
+    let end = parts.pop().unwrap_or("");
+    for part in parts {
+        let Some(at) = text.find(part) else { return false };
+        text = &text[at + part.len()..];
+    }
+    text.ends_with(end)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
@@ -70,6 +104,8 @@ pub struct Settings {
     pub models: String,
     /// Folder names to skip while looking for models.
     pub ignore: Vec<String>,
+    /// How the list is divided, in this order. The other models follow, by folder.
+    pub groups: Vec<Group>,
     pub choices: Vec<Choice>,
 }
 
@@ -79,6 +115,7 @@ impl Default for Settings {
             title: None,
             models: ".".into(),
             ignore: vec!["node_modules".into(), "target".into()],
+            groups: Vec::new(),
             choices: vec![Choice {
                 id: "triangles".into(),
                 label: "Reduce triangles".into(),
@@ -237,6 +274,19 @@ impl Project {
         write(&ignore, b"*\n!.gitignore\n!final.json\n")
     }
 
+    /// The first group of the settings that a model belongs to.
+    fn group_of(&self, id: &str) -> Option<usize> {
+        self.settings.groups.iter().position(|g| g.has(id))
+    }
+
+    fn describe(&self, short: &Path, meta: &fs::Metadata) -> Model {
+        let mut model = Model::new(short, meta);
+        if let Some(at) = self.group_of(&model.id) {
+            model.group = self.settings.groups[at].name.clone();
+        }
+        model
+    }
+
     pub fn models(&self) -> Result<Vec<Model>> {
         let top = self.models_dir();
         let mut found = Vec::new();
@@ -255,13 +305,13 @@ impl Project {
                         folders.push((entry.path(), depth + 1));
                     }
                 } else if kind.is_file() && name.to_lowercase().ends_with(".glb") {
-                    if let Some(model) = entry.path().strip_prefix(&top).ok().zip(entry.metadata().ok()).map(|(short, meta)| Model::new(short, &meta)) {
+                    if let Some(model) = entry.path().strip_prefix(&top).ok().zip(entry.metadata().ok()).map(|(short, meta)| self.describe(short, &meta)) {
                         found.push(model);
                     }
                 }
             }
         }
-        found.sort_by_key(|m| (m.group.to_lowercase(), m.id.to_lowercase()));
+        found.sort_by_cached_key(|m| (self.group_of(&m.id).unwrap_or(usize::MAX), m.group.to_lowercase(), m.id.to_lowercase()));
         Ok(found)
     }
 
@@ -284,7 +334,7 @@ impl Project {
     pub fn model(&self, id: &str) -> Result<Model> {
         let path = self.model_path(id)?;
         let meta = path.metadata().map_err(|e| Error::Io(path.clone(), e))?;
-        Ok(Model::new(Path::new(id), &meta))
+        Ok(self.describe(Path::new(id), &meta))
     }
 
     pub fn finals(&self) -> Result<BTreeSet<String>> {
@@ -340,6 +390,9 @@ impl Project {
         }
         for (i, item) in items.iter_mut().enumerate() {
             item.picture = None;
+            if let Some(v) = &mut item.view {
+                v.light = self.light_name(&v.light);
+            }
             let Some(Some(data)) = pictures.get(i) else { continue };
             if !data.starts_with(&[0xff, 0xd8, 0xff]) {
                 return refuse(format!("The picture of {} is not a JPEG", item.id));
@@ -441,7 +494,7 @@ impl Project {
             }
             if let Some(v) = &item.view {
                 let list = |a: &[f64; 3]| a.iter().map(|n| format!("{n:.3}")).collect::<Vec<_>>().join(", ");
-                out += &format!("   view: camera at ({}) looking at ({}), glTF axes, {} light, {} channel\n", list(&v.camera), list(&v.target), v.light, v.channel);
+                out += &format!("   view: camera at ({}) looking at ({}), glTF axes, {} light, {} channel\n", list(&v.camera), list(&v.target), self.light_name(&v.light), v.channel);
             }
         }
         out

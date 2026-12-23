@@ -209,3 +209,60 @@ fn the_guide_names_the_command_and_the_folder() {
     let (p, g) = (f.open(), f.open().guide("asset-review"));
     assert!(g.contains(&format!("asset-review next \"{}\"", p.root().display())) && g.contains(&format!("asset-review final \"{}\"", p.root().display())), "{g}");
 }
+
+#[test]
+fn skies_come_from_anywhere_and_are_named_in_reviews() {
+    let (f, game) = (Folder::new(), Folder::new());
+    f.put("a.glb", "").put("art/day.jpg", "d");
+    game.put("aurora_night.exr", "n").put("notes.txt", "");
+    let p = f.open();
+    assert!(p.skies().unwrap().is_empty());
+    let night = p.add_sky(&game.0.join("aurora_night.exr")).unwrap();
+    p.add_sky(&game.0.join("aurora_night.exr")).unwrap();
+    let day = p.add_sky(&f.0.join("art/day.jpg")).unwrap();
+    assert!(p.add_sky(&game.0.join("notes.txt")).is_err() && p.add_sky(&game.0.join("gone.hdr")).is_err());
+    let all = p.skies().unwrap();
+    assert_eq!(all.iter().map(|s| (s.title.as_str(), s.ending.as_str(), s.power)).collect::<Vec<_>>(), [("Aurora night", "exr", 1.0), ("Day", "jpg", 1.0)]);
+    assert_eq!((p.read_sky(&night).unwrap(), p.read_sky(&day).unwrap()), (b"n".to_vec(), b"d".to_vec()));
+    assert!(p.read_sky("../notes.txt").is_err());
+    p.power_sky(&night, 2.5).unwrap();
+    assert!(p.power_sky(&night, 0.0).is_err() && p.power_sky(&night, f64::NAN).is_err());
+    assert_eq!(p.skies().unwrap()[0].power, 2.5);
+
+    let seen = |light: &str| Item { view: Some(View { light: light.into(), channel: "final".into(), camera: [1.; 3], target: [0.; 3] }), ..item("a.glb", "x") };
+    assert!(p.text(&[seen(&night)]).contains("Aurora night light"));
+    let sent = p.send(vec![seen(&night), seen("dusk")], vec![]).unwrap();
+    assert_eq!(sent.items.iter().map(|i| i.view.as_ref().unwrap().light.as_str()).collect::<Vec<_>>(), ["Aurora night", "dusk"]);
+    p.remove_sky(&night).unwrap();
+    assert!(p.text(&[seen(&night)]).contains("studio light"));
+    assert_eq!(p.skies().unwrap().len(), 1);
+    assert!(game.0.join("aurora_night.exr").is_file());
+}
+
+#[test]
+fn settings_group_models_without_moving_them() {
+    let f = Folder::new();
+    for name in ["spruce_old", "Fir_young", "stump", "sofa", "extra", "kit/roof", "kit/sofa"] {
+        f.put(&format!("{name}.glb"), "");
+    }
+    f.put(SETTINGS, r#"{"groups":[{"name":"Lounge","models":["sofa"]},{"name":"Forest","models":["*_old","fir*","stump","sofa"]},{"name":"Empty","models":["none"]}]}"#);
+    let p = f.open();
+    let all = p.models().unwrap();
+    let seen: Vec<_> = all.iter().map(|m| (m.group.as_str(), m.id.as_str())).collect();
+    assert_eq!(seen, [("Lounge", "kit/sofa.glb"), ("Lounge", "sofa.glb"), ("Forest", "Fir_young.glb"), ("Forest", "spruce_old.glb"), ("Forest", "stump.glb"), ("", "extra.glb"), ("Kit", "kit/roof.glb")]);
+    for m in &all {
+        assert_eq!(&p.model(&m.id).unwrap(), m);
+    }
+    f.put(SETTINGS, r#"{"groups":[{"name":"Kit","models":["kit/*"]}]}"#);
+    assert_eq!(f.open().models().unwrap().iter().filter(|m| m.group == "Kit").count(), 2);
+}
+
+#[test]
+fn a_star_stands_for_anything() {
+    for (pattern, text) in [("*", ""), ("*", "a"), ("a*", "a"), ("a*c", "abc"), ("*b*", "abc"), ("a*b*c", "a1b2c"), ("ñ*", "ñu")] {
+        assert!(fits(pattern, text), "{pattern} {text}");
+    }
+    for (pattern, text) in [("", "a"), ("a", "ab"), ("a*", "ba"), ("a*c", "ab"), ("a*a", "a"), ("a*b*b", "ab")] {
+        assert!(!fits(pattern, text), "{pattern} {text}");
+    }
+}
