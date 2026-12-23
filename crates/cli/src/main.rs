@@ -7,17 +7,17 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asset_review_core::{Place, Project, Shot, Wish};
+use model_nudge_core::{Place, Project, Shot, Wish};
 
 const HELP: &str = "\
-asset-review: hear what a reviewer wants changed in a folder of 3D models
+model-nudge: hear what a reviewer wants changed in a folder of 3D models
 
-  asset-review next [folder]     wait for a review, print it and exit
-  asset-review done <model>...   tell the reviewer that these models are finished
-  asset-review picture <model>   get a picture of a model from the app that is open
-  asset-review final [folder]    list the approved models, which nobody should change
-  asset-review models [folder]   list every model
-  asset-review look [folder]     print how to make the app show the models as a game does
+  model-nudge next [folder]     wait for a review, print it and exit
+  model-nudge done <model>...   tell the reviewer that these models are finished
+  model-nudge picture <model>   get a picture of a model from the app that is open
+  model-nudge final [folder]    list the approved models, which nobody should change
+  model-nudge models [folder]   list every model
+  model-nudge look [folder]     print how to make the app show the models as a game does
 
   --now     with next: do not wait if there is nothing yet
   --json    print JSON instead of text
@@ -104,7 +104,7 @@ fn run() -> Answer<String> {
             Some("--json") => json = true,
             Some("--before") => before = true,
             Some("--help" | "-h") => return Ok(HELP.into()),
-            Some("--version" | "-V") => return Ok(format!("asset-review {}\n", env!("CARGO_PKG_VERSION"))),
+            Some("--version" | "-V") => return Ok(format!("model-nudge {}\n", env!("CARGO_PKG_VERSION"))),
             Some(name) if VALUES.contains(&name) => {
                 let Some(value) = args.next() else { return Err(format!("{name} needs something after it\n\n{HELP}")) };
                 set.insert(name.to_string(), value);
@@ -139,7 +139,7 @@ fn run() -> Answer<String> {
             if reviews.is_empty() {
                 return Ok(String::new());
             }
-            let me = std::env::current_exe().map_or("asset-review".into(), |p| format!("\"{}\"", p.display()));
+            let me = std::env::current_exe().map_or("model-nudge".into(), |p| format!("\"{}\"", p.display()));
             Ok(reviews.iter().map(|r| project.text(&r.items)).collect::<Vec<_>>().join("\n") + &project.help(&me))
         }
         "look" => Ok(project.look_manual()),

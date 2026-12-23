@@ -53,8 +53,8 @@ await finish(async () => {
   ok('a file that cannot do without a part says which', await until(async () => /needs crate\.bin/.test(await text('#trouble'))), await text('#trouble'));
 
   // A model as the floor keeps the pictures inside it
-  await mkdir(join(work, '.asset-review'), { recursive: true });
-  await copyFile(join(work, 'vrm/crate.vrm'), join(temp, 'ground.glb')); await writeFile(join(work, '.asset-review/floors.json'), JSON.stringify([{ file: join(temp, 'ground.glb'), size: 2 }]));
+  await mkdir(join(work, '.model-nudge'), { recursive: true });
+  await copyFile(join(work, 'vrm/crate.vrm'), join(temp, 'ground.glb')); await writeFile(join(work, '.model-nudge/floors.json'), JSON.stringify([{ file: join(temp, 'ground.glb'), size: 2 }]));
   await page.reload(); await page.waitForSelector('.row'); await pick(crates.stl); await page.select('#channel', 'final'); await sleep(300); const plain = await paint();
   await page.select('#floor', await page.$$eval('#floor option', all => all.find(o => o.value.length === 16).value)); await sleep(500);
   ok('a floor keeps its textures', plain.red.n === 0 && (await paint()).red.n > 50, [plain, await paint()]); await look('f-floor'); await page.select('#floor', '');
@@ -68,5 +68,5 @@ await finish(async () => {
   // The addresses of the parts lead nowhere else
   const get = path => page.evaluate(p => fetch(p).then(r => r.status, () => 'refused'), `http://beside.localhost/${path}`);
   ok('a texture can be read', await get('gltf/crate_color.png') === 200);
-  for (const path of ['..%2Fsecret.png', '%2e%2e/secret.png', 'gltf/..%2F..%2Fsecret.png', 'gltf/crate.gltf', '.asset-review/final.json', encodeURIComponent(join(temp, 'secret.png'))]) ok(`${path} cannot`, await get(path) !== 200);
+  for (const path of ['..%2Fsecret.png', '%2e%2e/secret.png', 'gltf/..%2F..%2Fsecret.png', 'gltf/crate.gltf', '.model-nudge/final.json', encodeURIComponent(join(temp, 'secret.png'))]) ok(`${path} cannot`, await get(path) !== 200);
 });

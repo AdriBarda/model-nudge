@@ -1,12 +1,12 @@
 {
-  "name": "asset-review",
+  "name": "model-nudge",
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build --no-bundle && cargo build --release -p asset-review-cli",
+    "build": "tauri build --no-bundle && cargo build --release -p model-nudge-cli",
     "check": "tsc && cargo test --workspace",
     "test:app": "node tests/app.mjs",
     "test:agent": "node tests/agent.mjs",

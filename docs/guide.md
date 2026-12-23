@@ -1,10 +1,10 @@
-# How to use Asset Review
+# How to use Model Nudge
 
 **English** · [Español](guide.es.md)
 
-Asset Review is a desktop app for giving feedback on 3D models. You look at a model, write what should change and press a button. Your coding agent gets your note together with a picture of what you were looking at, changes the file, and the new version appears in the window.
+Model Nudge is a desktop app for giving feedback on 3D models. You look at a model, write what should change and press a button. Your coding agent gets your note together with a picture of what you were looking at, changes the file, and the new version appears in the window.
 
-This guide goes from installing the app to working with an agent. Read the first three sections in order and use the rest when you need it. The [README](../README.md) has the full reference.
+This guide goes from installing the app to working with an agent. Read the first three sections in order and use the rest when you need it. The [reference](reference.md) has every detail.
 
 1. [Install it](#1-install-it)
 2. [Your first review](#2-your-first-review)
@@ -28,8 +28,8 @@ npm run build
 
 The first build takes a while. It leaves two programs in `target/release`:
 
-- **`asset-review-app`** is the window you work in.
-- **`asset-review`** is a small command that your agent runs to get your reviews.
+- **`model-nudge-app`** is the window you work in.
+- **`model-nudge`** is a small command that your agent runs to get your reviews.
 
 Keep them in the same folder. The app then knows where the command is and tells your agent.
 
@@ -37,7 +37,7 @@ Keep them in the same folder. The app then knows where the command is and tells 
 
 Try it once without an agent, to see what an agent would get.
 
-1. Start `target/release/asset-review-app`.
+1. Start `target/release/model-nudge-app`.
 2. Press **Open folder…** and pick the `examples` folder of this repository. If the app opens another folder, press **Open…** instead.
 3. Click **Desk lamp** in the list. Drag over the model to turn it.
 4. Under **What should change?**, write `Make the shade wider.` The model gets a tick in the list: it is now part of your review.
@@ -46,19 +46,19 @@ Try it once without an agent, to see what an agent would get.
 The window says that one review is waiting. Now play the part of the agent. In a terminal, in the folder of this repository, run:
 
 ```sh
-target/release/asset-review next --now examples
+target/release/model-nudge next --now examples
 ```
 
 It prints your review:
 
 ```text
-Asset review, 1 item. Look at each picture, then change the model as its note asks.
+Model review, 1 item. Look at each picture, then change the model as its note asks.
 
 1. Desk lamp
-   file: /home/me/asset-review/examples/furniture/desk_lamp.glb
+   file: /home/me/model-nudge/examples/furniture/desk_lamp.glb
    note: Make the shade wider.
    triangles: do not reduce them
-   picture: /home/me/asset-review/examples/.asset-review/pictures/1767225600000-1.jpg
+   picture: /home/me/model-nudge/examples/.model-nudge/pictures/1767225600000-1.jpg
    view: camera at (-0.279, 0.228, 1.026) looking at (0.113, 0.194, 0.000), glTF axes, studio light, final channel
 ```
 
@@ -72,7 +72,7 @@ Any agent that can run commands on your computer works. There is nothing to inst
 2. Press **Copy instructions for an agent**.
 3. Paste them into the chat with your agent.
 
-The agent starts `asset-review next` in the background. The command waits until you send a review, prints it and ends, which tells the agent that there is work. When a green dot and **An agent is listening** appear, you are connected.
+The agent starts `model-nudge next` in the background. The command waits until you send a review, prints it and ends, which tells the agent that there is work. When a green dot and **An agent is listening** appear, you are connected.
 
 ![A review of two models, ready to send, with an agent listening](guide-review.png)
 
@@ -91,7 +91,7 @@ You do not have to wait for the agent. If you send a review while it is busy, th
 **Your agent cannot run commands in the background?** Then waiting blocks it, and it may give up after a few minutes. Tell it not to wait. After you press **Send**, ask it to run this:
 
 ```sh
-asset-review next --now
+model-nudge next --now
 ```
 
 Use the command with the full path and folder from the instructions you copied, and add `--now`.
@@ -127,7 +127,7 @@ Use the command with the full path and folder from the instructions you copied, 
 - **Turn** keeps turning around the model.
 - **Animate** plays its first animation. You only see this button if the model has one.
 - **Scale** puts a figure 1.8 m tall next to the model.
-- **Compare** shows the version you sent on the left and the new one on the right, with a line to drag between them. The facts show both numbers. You only see this button if the model has changed since you sent it, and [not with every format](../README.md#compare-before-and-after).
+- **Compare** shows the version you sent on the left and the new one on the right, with a line to drag between them. The facts show both numbers. You only see this button if the model has changed since you sent it, and [not with every format](reference.md#compare-before-and-after).
 
 ### Go back to the version before
 
@@ -180,11 +180,11 @@ It copies the sky, sun, fog, ground, materials and colours of your game into a f
 - For the sky, open **Light** and pick **Choose a sky…**. It has to be a 360° picture, twice as wide as it is tall. `.hdr` and `.exr` give the best light.
 - For the ground, open **Floor** and pick **Choose a file…**. It can be a `.glb` with a piece of terrain, or a picture that repeats.
 
-The README explains [how to export a sky](../README.md#sky) from Godot, Unity, Unreal and Blender.
+The reference explains [how to export a sky](reference.md#sky) from Godot, Unity, Unreal and Blender.
 
 ## 8. Set up a folder for your project
 
-The app works with any folder as it is. To adapt it to your project, put a file called `asset-review.json` in the folder you open. Everything in it is optional, and the app reads it again each time you save it.
+The app works with any folder as it is. To adapt it to your project, put a file called `model-nudge.json` in the folder you open. Everything in it is optional, and the app reads it again each time you save it.
 
 ```json
 {
@@ -214,27 +214,27 @@ The app works with any folder as it is. To adapt it to your project, put a file 
 | `groups` | Your own groups for the list, without moving files. `*` stands for anything |
 | `choices` | Boxes next to each note. The agent reads the `on` text if you tick the box, and the `off` text if not. Yours replace **Reduce triangles** |
 
-The README has [the other settings](../README.md#settings).
+The reference has [the other settings](reference.md#settings).
 
 ### Which files it opens
 
-`.glb`, `.gltf` and `.vrm` work best, because they define size, materials and textures. It also opens `.fbx`, `.dae`, `.usdz`, `.obj`, `.ply` and `.stl`, [with some limits](../README.md#formats).
+`.glb`, `.gltf` and `.vrm` work best, because they define size, materials and textures. It also opens `.fbx`, `.dae`, `.usdz`, `.obj`, `.ply` and `.stl`, [with some limits](reference.md#formats).
 
 ### What to commit
 
 | Commit | So that your team shares |
 | --- | --- |
-| `asset-review.json` | The settings |
-| `.asset-review/final.json` | Which models are final |
+| `model-nudge.json` | The settings |
+| `.model-nudge/final.json` | Which models are final |
 | `look/` | The look of your game, if you made one |
 
-The app keeps everything else, such as reviews and pictures, in `.asset-review`, and Git ignores it.
+The app keeps everything else, such as reviews and pictures, in `.model-nudge`, and Git ignores it.
 
 ## 9. When something goes wrong
 
 **The window says that no agent is listening.** Your agent has stopped waiting. Ask it to run the command again. Reviews you send meanwhile are kept.
 
-**The window says that an agent is listening, but nothing happens.** The command may still be running for a chat that you closed. It took your review and nobody read it. End the `asset-review` process, then recover the review as explained below.
+**The window says that an agent is listening, but nothing happens.** The command may still be running for a chat that you closed. It took your review and nobody read it. End the `model-nudge` process, then recover the review as explained below.
 
 **The line above the list says that there is no sign of work.** The agent has saved nothing and asked for no picture in that time. It may be busy with something long, or it may have stopped. Look at its chat.
 
@@ -244,7 +244,7 @@ The app keeps everything else, such as reviews and pictures, in `.asset-review`,
 
 **The agent says that no app answers.** Open the app on the folder with the models. If it is open, close it and start it again, in case it is an older version than the command.
 
-**A review got lost.** Move its file from `.asset-review/done` back to `.asset-review/inbox`. The files are named after the time they were sent, so the last one is the newest. The next agent that asks gets it.
+**A review got lost.** Move its file from `.model-nudge/done` back to `.model-nudge/inbox`. The files are named after the time they were sent, so the last one is the newest. The next agent that asks gets it.
 
 **The agent says that the command does not exist.** `npm run dev` does not build it. Run `npm run build` and start the app from `target/release`, or run `cargo install --path crates/cli`. Then copy the instructions again.
 
@@ -254,7 +254,7 @@ The app keeps everything else, such as reviews and pictures, in `.asset-review`,
 
 **A model cannot be opened because of KTX2.** Those textures are not supported yet. Export it with PNG, JPEG or WebP textures.
 
-**The settings do not work.** The window shows what is wrong with `asset-review.json`. A setting with a misspelled name is an error too.
+**The settings do not work.** The window shows what is wrong with `model-nudge.json`. A setting with a misspelled name is an error too.
 
 ## 10. Cost and safety
 
@@ -268,4 +268,4 @@ The app keeps everything else, such as reviews and pictures, in `.asset-review`,
 
 **Can a review make my agent do something else?** The instructions say that a review only asks for changes to models. That helps, but what really limits an agent is the permissions you give it.
 
-**Is it safe to open a folder from someone else?** The window can neither use the network nor start programs, so you can look at the models. Before you connect an agent, check two places, because their text reaches it: `choices` in `asset-review.json`, and any review already in `.asset-review/inbox`.
+**Is it safe to open a folder from someone else?** The window can neither use the network nor start programs, so you can look at the models. Before you connect an agent, check two places, because their text reaches it: `choices` in `model-nudge.json`, and any review already in `.model-nudge/inbox`.

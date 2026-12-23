@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 fn run(args: &[&str], at: &PathBuf) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_asset-review")).args(args).current_dir(at).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_model-nudge")).args(args).current_dir(at).output().unwrap()
 }
 
 #[test]
 fn answers_and_exit_codes() {
-    let dir = std::env::temp_dir().join(format!("asset-review-cli-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("model-nudge-cli-{}", std::process::id()));
     fs::create_dir_all(dir.join("sub")).unwrap();
     fs::write(dir.join("sub/a.glb"), "").unwrap();
     let text = |o: &Output| String::from_utf8(o.stdout.clone()).unwrap();
@@ -25,9 +25,9 @@ fn answers_and_exit_codes() {
         assert!(!o.status.success() && o.stdout.is_empty() && !o.stderr.is_empty(), "{bad:?}");
     }
     assert!(!run(&["done", "sub/a.glb"], &dir).status.success(), "the app never opened this folder");
-    fs::create_dir(dir.join(".asset-review")).unwrap();
+    fs::create_dir(dir.join(".model-nudge")).unwrap();
     assert_eq!(text(&run(&["done", "sub/a.glb"], &dir)), "The reviewer sees that sub/a.glb is ready.\n");
-    assert!(dir.join(".asset-review/ready").is_dir());
-    assert!(text(&run(&["--help"], &dir)).contains("asset-review next"));
+    assert!(dir.join(".model-nudge/ready").is_dir());
+    assert!(text(&run(&["--help"], &dir)).contains("model-nudge next"));
     fs::remove_dir_all(&dir).unwrap();
 }

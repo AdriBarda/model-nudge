@@ -3,21 +3,21 @@
 //! Everything lives in files, so the app and an agent need no network to talk:
 //!
 //! ```text
-//! asset-review.json          optional settings, written by hand
-//! .asset-review/final.json   approved models; commit it
-//! .asset-review/inbox/       reviews nobody has taken yet
-//! .asset-review/done/        reviews already taken
-//! .asset-review/pictures/    what the reviewer saw for each note
-//! .asset-review/before/      the models as they were when they were last sent
-//! .asset-review/ready/       models that an agent has finished
-//! .asset-review/working      the model that an agent wanted to see last
-//! .asset-review/asks/        pictures that an agent wants, until it has them
-//! .asset-review/shots/       those pictures, for a day
-//! .asset-review/floors.json  grounds picked to stand the models on
-//! .asset-review/skies.json   skies picked to put around the models
-//! .asset-review/thumbs/      pictures for the list, made again when missing
-//! .asset-review/listening    renewed while an agent waits for a review
-//! .asset-review/look.log     what is wrong with the look, and look.jpg when nothing is
+//! model-nudge.json          optional settings, written by hand
+//! .model-nudge/final.json   approved models; commit it
+//! .model-nudge/inbox/       reviews nobody has taken yet
+//! .model-nudge/done/        reviews already taken
+//! .model-nudge/pictures/    what the reviewer saw for each note
+//! .model-nudge/before/      the models as they were when they were last sent
+//! .model-nudge/ready/       models that an agent has finished
+//! .model-nudge/working      the model that an agent wanted to see last
+//! .model-nudge/asks/        pictures that an agent wants, until it has them
+//! .model-nudge/shots/       those pictures, for a day
+//! .model-nudge/floors.json  grounds picked to stand the models on
+//! .model-nudge/skies.json   skies picked to put around the models
+//! .model-nudge/thumbs/      pictures for the list, made again when missing
+//! .model-nudge/listening    renewed while an agent waits for a review
+//! .model-nudge/look.log     what is wrong with the look, and look.jpg when nothing is
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,8 +45,20 @@ pub use skies::{Sky, PANORAMAS};
 mod work;
 pub use work::Work;
 
-pub const SETTINGS: &str = "asset-review.json";
-const STATE: &str = ".asset-review";
+const SETTINGS: &str = "model-nudge.json";
+const STATE: &str = ".model-nudge";
+/// The names from when the app was called Asset Review. A folder that has them keeps them, also for agents with the old command.
+const OLD_SETTINGS: &str = "asset-review.json";
+const OLD_STATE: &str = ".asset-review";
+
+fn name_in(root: &Path, new: &'static str, old: &'static str) -> &'static str {
+    if !root.join(new).exists() && root.join(old).exists() { old } else { new }
+}
+
+/// Whether a path is inside the folder where the app keeps its files.
+pub fn is_state(path: &Path) -> bool {
+    path.components().any(|c| c.as_os_str() == STATE || c.as_os_str() == OLD_STATE)
+}
 const NOTE_LIMIT: usize = 4000;
 const DEPTH_LIMIT: usize = 16;
 /// A listener renews its mark this often, and counts as gone after three misses.
@@ -212,6 +224,7 @@ pub struct Review {
 #[derive(Clone, Debug)]
 pub struct Project {
     root: PathBuf,
+    state: &'static str,
     pub settings: Settings,
 }
 
@@ -263,21 +276,23 @@ impl Project {
         if !root.is_dir() {
             return refuse(format!("{} is not a folder", root.display()));
         }
-        let settings: Settings = read_json(&root.join(SETTINGS))?.unwrap_or_default();
+        let file = name_in(&root, SETTINGS, OLD_SETTINGS);
+        let settings: Settings = read_json(&root.join(file))?.unwrap_or_default();
         let inside = Path::new(&settings.models).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
         if !inside {
-            return refuse(format!("\"models\" in {SETTINGS} must be a folder inside the project"));
+            return refuse(format!("\"models\" in {file} must be a folder inside the project"));
         }
         if let Some(odd) = settings.formats.iter().find(|f| !FORMATS.contains(&f.as_str())) {
-            return refuse(format!("\"{odd}\" in {SETTINGS} is not a format the app can read. It reads {}", FORMATS.join(", ")));
+            return refuse(format!("\"{odd}\" in {file} is not a format the app can read. It reads {}", FORMATS.join(", ")));
         }
-        settings.look.as_ref().map_or(Ok(()), |l| look::check(l))?;
-        Ok(Project { root, settings })
+        settings.look.as_ref().map_or(Ok(()), |l| look::check(l, file))?;
+        let state = name_in(&root, STATE, OLD_STATE);
+        Ok(Project { root, state, settings })
     }
 
     /// The nearest folder at or above `from` that has review files, or `from` itself.
     pub fn find(from: &Path) -> Result<Project> {
-        let home = from.ancestors().find(|p| p.join(STATE).is_dir() || p.join(SETTINGS).is_file());
+        let home = from.ancestors().find(|p| [STATE, OLD_STATE].iter().any(|s| p.join(s).is_dir()) || [SETTINGS, OLD_SETTINGS].iter().any(|s| p.join(s).is_file()));
         Project::open(home.unwrap_or(from))
     }
 
@@ -295,7 +310,7 @@ impl Project {
     }
 
     fn state(&self, name: &str) -> PathBuf {
-        self.root.join(STATE).join(name)
+        self.root.join(self.state).join(name)
     }
 
     /// Reviews, pictures and thumbnails are personal. The list of approved models is not.
@@ -526,7 +541,7 @@ impl Project {
     /// The review as an agent reads it.
     pub fn text(&self, items: &[Item]) -> String {
         let many = if items.len() == 1 { "item" } else { "items" };
-        let mut out = format!("Asset review, {} {many}. Look at each picture, then change the model as its note asks.\n", items.len());
+        let mut out = format!("Model review, {} {many}. Look at each picture, then change the model as its note asks.\n", items.len());
         for (i, item) in items.iter().enumerate() {
             let name = item.id.rsplit('/').next().unwrap_or(&item.id);
             let note = item.note.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n         ");

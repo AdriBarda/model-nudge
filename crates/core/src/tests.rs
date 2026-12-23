@@ -5,7 +5,7 @@ struct Folder(PathBuf);
 impl Folder {
     fn new() -> Folder {
         static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!("asset-review-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let dir = std::env::temp_dir().join(format!("model-nudge-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir_all(&dir).unwrap();
         Folder(dir)
     }
@@ -82,11 +82,11 @@ fn final_models_are_locked_and_kept() {
     p.set_final("b.glb", true).unwrap();
     p.set_final("a.glb", true).unwrap();
     assert!(p.set_final("nope.glb", true).is_err());
-    assert_eq!(fs::read_to_string(f.0.join(".asset-review/final.json")).unwrap(), "[\n  \"a.glb\",\n  \"b.glb\"\n]\n");
+    assert_eq!(fs::read_to_string(f.0.join(".model-nudge/final.json")).unwrap(), "[\n  \"a.glb\",\n  \"b.glb\"\n]\n");
     assert!(p.send(vec![item("a.glb", "x")], vec![]).unwrap_err().to_string().contains("is final"));
     p.set_final("a.glb", false).unwrap();
     assert!(p.send(vec![item("a.glb", "x")], vec![]).is_ok());
-    assert!(fs::read_to_string(f.0.join(".asset-review/.gitignore")).unwrap().contains("!final.json"));
+    assert!(fs::read_to_string(f.0.join(".model-nudge/.gitignore")).unwrap().contains("!final.json"));
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn finds_the_project_from_a_folder_inside() {
 
 /// How many files the app has in one of its folders.
 fn inside(f: &Folder, name: &str) -> usize {
-    fs::read_dir(f.0.join(".asset-review").join(name)).map_or(0, |all| all.count())
+    fs::read_dir(f.0.join(".model-nudge").join(name)).map_or(0, |all| all.count())
 }
 
 fn date(f: &Folder, name: &str, days_ago: u64) {
@@ -308,14 +308,36 @@ fn the_work_of_an_agent_can_be_followed() {
     f.put("c.glb", "1");
 
     // The next review closes the one before, and so does waiting for it
-    for entry in fs::read_dir(f.0.join(".asset-review/done")).unwrap().flatten() {
+    for entry in fs::read_dir(f.0.join(".model-nudge/done")).unwrap().flatten() {
         fs::File::options().append(true).open(entry.path()).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
     }
     assert!(p.work().unwrap().quiet < 60_000, "the last sign was the model that it finished");
     p.take().unwrap();
     assert_eq!(p.work().unwrap().queue, ["b.glb"]);
-    fs::write(f.0.join(".asset-review/listening"), now().to_string()).unwrap();
+    fs::write(f.0.join(".model-nudge/listening"), now().to_string()).unwrap();
     assert_eq!(p.work().unwrap(), Work::default());
+}
+
+#[test]
+fn folders_keep_the_names_they_had_before() {
+    let old = Folder::new();
+    old.put("a.glb", "1").put("asset-review.json", r#"{ "title": "Old", "formats": ["glb"] }"#).put(".asset-review/final.json", r#"["a.glb"]"#);
+    let p = old.open();
+    assert_eq!((p.title().as_str(), p.finals().unwrap().len()), ("Old", 1));
+    p.set_final("a.glb", false).unwrap();
+    p.send(vec![item("a.glb", "x")], vec![]).unwrap();
+    assert_eq!(fs::read_dir(old.0.join(".asset-review/inbox")).unwrap().count(), 1, "where an agent with the old command looks");
+    assert!(!old.0.join(".model-nudge").exists());
+    assert_eq!(Project::find(&old.0.join(".asset-review/inbox")).unwrap().title(), "Old");
+    old.put("asset-review.json", r#"{ "formats": ["max"] }"#);
+    assert!(Project::open(&old.0).unwrap_err().to_string().contains("asset-review.json"));
+    old.put("model-nudge.json", r#"{ "title": "New" }"#);
+    assert_eq!(old.open().title(), "New", "the new name wins");
+
+    let new = Folder::new();
+    new.put("a.glb", "1").open().send(vec![item("a.glb", "x")], vec![]).unwrap();
+    assert!(new.0.join(".model-nudge/inbox").is_dir() && !new.0.join(".asset-review").exists());
+    assert!(is_state(&new.0.join(".model-nudge/asks/1.json")) && is_state(Path::new("x/.asset-review/asks/1.json")) && !is_state(&new.0.join("a.glb")));
 }
 
 #[test]
@@ -382,11 +404,11 @@ fn an_agent_gets_pictures_from_the_app() {
     ] {
         assert!(p.asked(&bad).is_err(), "{bad:?}");
     }
-    f.put(".asset-review/asks/5-5.taken", r#"{"model":"a.glb","from":null,"at":null,"light":null,"channel":"final","before":false,"draft":"../x"}"#);
+    f.put(".model-nudge/asks/5-5.taken", r#"{"model":"a.glb","from":null,"at":null,"light":null,"channel":"final","before":false,"draft":"../x"}"#);
     for name in ["", "../../a", "7-7", "5-5"] {
         assert!(p.read_draft(name).is_err(), "{name}");
     }
-    date(&f, ".asset-review/asks/5-5.taken", 2);
+    date(&f, ".model-nudge/asks/5-5.taken", 2);
     p.tidy(&p.models().unwrap());
     assert_eq!((inside(&f, "asks"), inside(&f, "shots")), (0, 1), "what a stopped command left goes, the picture of today stays");
 }
@@ -429,9 +451,9 @@ fn old_versions_make_way() {
     f.put("a.glb", "1234").put("b.glb", "1234").put("c.glb", "1234");
     let p = f.open();
     p.keep_before(["a.glb", "b.glb", "c.glb"]);
-    for copy in fs::read_dir(f.0.join(".asset-review/before")).unwrap().flatten() {
+    for copy in fs::read_dir(f.0.join(".model-nudge/before")).unwrap().flatten() {
         let name = copy.file_name().into_string().unwrap();
-        date(&f, &format!(".asset-review/before/{name}"), if name.starts_with(&hash("b.glb")) { 9 } else { 1 });
+        date(&f, &format!(".model-nudge/before/{name}"), if name.starts_with(&hash("b.glb")) { 9 } else { 1 });
     }
     p.trim(12);
     assert_eq!(inside(&f, "before"), 3);
@@ -450,22 +472,22 @@ fn tidies_up_what_nobody_needs() {
     }
     let (old, recent) = (shoot("a.glb"), shoot("b.glb"));
     assert_eq!(p.take().unwrap().len(), 2);
-    date(&f, &format!(".asset-review/done/{old}.json"), 31);
-    date(&f, &format!(".asset-review/done/{recent}.json"), 29);
-    f.put(".asset-review/pictures/1-1.jpg", "").put(".asset-review/pictures/mine.jpg", "").put(".asset-review/before/half.part", "");
-    f.put(".asset-review/pictures/2-1.jpg", "").put(".asset-review/inbox/2.json", ""); // sent long ago, but no agent has seen it
+    date(&f, &format!(".model-nudge/done/{old}.json"), 31);
+    date(&f, &format!(".model-nudge/done/{recent}.json"), 29);
+    f.put(".model-nudge/pictures/1-1.jpg", "").put(".model-nudge/pictures/mine.jpg", "").put(".model-nudge/before/half.part", "");
+    f.put(".model-nudge/pictures/2-1.jpg", "").put(".model-nudge/inbox/2.json", ""); // sent long ago, but no agent has seen it
     fs::remove_file(f.0.join("b.glb")).unwrap();
 
     p.tidy(&p.models().unwrap());
-    let left = |name: String| f.0.join(".asset-review/pictures").join(name).exists();
+    let left = |name: String| f.0.join(".model-nudge/pictures").join(name).exists();
     assert!(!left(format!("{old}-1.jpg")) && !left("1-1.jpg".into()));
     assert!(left(format!("{recent}-1.jpg")) && left("2-1.jpg".into()) && left("mine.jpg".into()));
     assert_eq!((inside(&f, "before"), inside(&f, "thumbs"), inside(&f, "done")), (1, 1, 2));
     assert!(p.read_thumb(&p.models().unwrap()[0]).is_some());
 
     // A review that is put back after its picture is gone comes without one
-    fs::remove_file(f.0.join(".asset-review/inbox/2.json")).unwrap();
-    fs::rename(f.0.join(format!(".asset-review/done/{old}.json")), f.0.join(format!(".asset-review/inbox/{old}.json"))).unwrap();
+    fs::remove_file(f.0.join(".model-nudge/inbox/2.json")).unwrap();
+    fs::rename(f.0.join(format!(".model-nudge/done/{old}.json")), f.0.join(format!(".model-nudge/inbox/{old}.json"))).unwrap();
     assert_eq!(p.take().unwrap()[0].items[0].picture, None);
 }
 
@@ -514,8 +536,8 @@ fn floors_come_from_anywhere_with_their_textures() {
 #[test]
 fn the_guide_names_the_command_and_the_folder() {
     let f = Folder::new();
-    let (p, g) = (f.open(), f.open().guide("asset-review"));
-    assert!(g.contains(&format!("asset-review next \"{}\"", p.root().display())) && g.contains(&format!("asset-review final \"{}\"", p.root().display())), "{g}");
+    let (p, g) = (f.open(), f.open().guide("model-nudge"));
+    assert!(g.contains(&format!("model-nudge next \"{}\"", p.root().display())) && g.contains(&format!("model-nudge final \"{}\"", p.root().display())), "{g}");
 }
 
 #[test]
@@ -620,7 +642,7 @@ fn parts_are_found_near_the_model_and_nowhere_else() {
     }
     assert!(p.part(&f.0.join("secret.png").to_string_lossy()).is_err());
     assert_eq!(p.base(), "");
-    f.put("shop/asset-review.json", r#"{"models":"./art/fbx"}"#);
+    f.put("shop/model-nudge.json", r#"{"models":"./art/fbx"}"#);
     assert_eq!(Project::open(&f.0.join("shop")).unwrap().base(), "art/fbx");
 }
 

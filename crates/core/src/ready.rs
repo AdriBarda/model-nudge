@@ -38,7 +38,7 @@ impl Project {
         let real = file.canonicalize().map_err(|e| Error::Io(file.into(), e))?;
         let project = Project::find(real.parent().unwrap_or(&real))?;
         if !project.state("").is_dir() {
-            return refuse(format!("{} is not in a folder that was opened in Asset Review", file.display()));
+            return refuse(format!("{} is not in a folder that was opened in Model Nudge", file.display()));
         }
         let id = project.id_of(file)?;
         Ok((project, id))

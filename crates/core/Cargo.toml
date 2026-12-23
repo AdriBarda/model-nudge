@@ -1,5 +1,5 @@
 [package]
-name = "asset-review-core"
+name = "model-nudge-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

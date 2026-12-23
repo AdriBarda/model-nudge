@@ -39,37 +39,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
-name = "asset-review-app"
-version = "0.1.0"
-dependencies = [
- "asset-review-core",
- "base64 0.22.1",
- "notify",
- "percent-encoding",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
-]
-
-[[package]]
-name = "asset-review-cli"
-version = "0.1.0"
-dependencies = [
- "asset-review-core",
- "serde_json",
-]
-
-[[package]]
-name = "asset-review-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "async-channel"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1734,6 +1703,37 @@ dependencies = [
  "log",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "model-nudge-app"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "model-nudge-core",
+ "notify",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "model-nudge-cli"
+version = "0.1.0"
+dependencies = [
+ "model-nudge-core",
+ "serde_json",
+]
+
+[[package]]
+name = "model-nudge-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

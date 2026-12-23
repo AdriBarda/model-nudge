@@ -1,389 +1,160 @@
-# Asset Review
+<div align="center">
 
-A desktop app to look through a folder of 3D models, write down what should change and hand it to a coding agent. Built with Tauri and three.js. It works without a network connection.
+<img src="src-tauri/icons/128x128@2x.png" width="112" alt="A cube with a circle drawn around it">
 
-![The window: list of models, viewer and notes](docs/window.png)
+# Model Nudge
 
-**New here? Read the guide:** [English](docs/guide.md) · [Español](docs/guide.es.md)
+**Nudge your agent, not the vertices.**
 
-- Opens any folder with [3D models](#formats) and follows the changes on disk.
-- Shows each texture on its own, the wireframe, four lights and a figure for scale.
-- Shows the models [as they look in your game](#make-it-look-like-your-game): its sky, light, ground, materials and effects.
-- Saves the camera angle with each note, so the agent sees what you saw.
-- [Compares](#compare-before-and-after) the new version of a model with the one you sent, and goes back to that one if you prefer it.
-- Shows [how far your agent is](#follow-the-work): what you sent, what it works on and what is finished.
-- Puts a [ping](#when-a-model-is-ready) on every model that your agent has finished.
-- Takes [pictures for the agent](#pictures-for-the-agent) from any angle, without changing what you see.
-- Keeps the models you mark as final out of reviews, and tells the agent not to change them.
-- Has a light and a dark theme.
+Review 3D models in a real viewer and hand your notes to any coding agent,<br>
+each with a picture of exactly what you saw.
 
-## Run it
+[![License: MIT](https://img.shields.io/badge/license-MIT-ffb52e?style=flat-square&labelColor=101a1d)](LICENSE)
+[![Agent: bring your own](https://img.shields.io/badge/agent-bring_your_own-ffb52e?style=flat-square&labelColor=101a1d)](#connect-your-agent)
+[![Network: not needed](https://img.shields.io/badge/network-not_needed-5fd38d?style=flat-square&labelColor=101a1d)](docs/reference.md#security)<br>
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square&labelColor=101a1d&logo=tauri&logoColor=white)](https://tauri.app)
+[![three.js r188](https://img.shields.io/badge/three.js-r188-white?style=flat-square&labelColor=101a1d&logo=threedotjs&logoColor=white)](https://threejs.org)
+[![Rust 1.94+](https://img.shields.io/badge/Rust-1.94+-dea584?style=flat-square&labelColor=101a1d&logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![TypeScript: strict](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&labelColor=101a1d&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 
-You need [Node.js](https://nodejs.org) 22.12 or later, [Rust](https://rustup.rs) 1.94 or later and the [system packages for Tauri](https://v2.tauri.app/start/prerequisites/).
+[**Try it**](#try-it) · [Guide](docs/guide.md) · [Guía en español](docs/guide.es.md) · [Reference](docs/reference.md)
+
+<img src="docs/demo.webp" width="100%" alt="A green lamp gets the note: paint it red, with a wider shade. The list shows that the lamp is being worked on, then a dot blinks on it. A line dragged across the view compares the green lamp with the red one.">
+
+</div>
+
+> *“The strap on the left goes through the other one. No, the other left. From behind. The thin one.”*
+
+Nobody can describe a 3D model in a chat, so stop trying. Turn the model until the problem is in plain sight, write one line and press **Send**.
+
+## How it goes
+
+1. **You point.** Open a folder of models, find the angle that shows the problem and say what should change. Do that for one model or for thirty.
+2. **Your agent works.** It gets your notes, the files and your view of each one. You keep turning models meanwhile.
+3. **You get a ping.** A dot blinks on every model that is ready to look at.
+4. **You decide.** Drag a line between before and after. Keep it, send another note, or go back to the old one with a click.
+
+This is what the agent reads:
+
+```text
+Model review, 1 item. Look at each picture, then change the model as its note asks.
+
+1. Desk lamp
+   file: /home/me/models/furniture/desk_lamp.glb
+   note: Paint it red, with a wider shade.
+   triangles: do not reduce them
+   picture: /home/me/models/.model-nudge/pictures/1767225600000-1.jpg
+   view: camera at (0.412, 0.338, 0.690) looking at (0.081, 0.190, 0.000), glTF axes, studio light, final channel
+```
+
+## What you get
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/compare.webp" alt="A lamp, green on the left of a line and red on the right">
+<h3>Before and after, in one view</h3>
+Both versions turn together under the same light. Was the old one better? <b>Go back to the version before</b> puts its file back and leaves a note for your agent to undo its change. <a href="docs/reference.md#compare-before-and-after">More</a>
+</td>
+<td width="50%" valign="top">
+<img src="docs/list.webp" alt="The list: the lamp is ready to review, the stool is being worked on and the crate is in the queue">
+<h3>You always know where it is</h3>
+What waits, what is being worked on and what is ready. The app works it out from the files and the pictures your agent asks for, so there is no status to report. <a href="docs/reference.md#follow-the-work">More</a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/channels.webp" alt="One crate in five strips: shaded, color, normal, roughness and wireframe">
+<h3>See what is wrong underneath</h3>
+Every texture on its own, the wireframe, and the triangles, size and materials in numbers. Your note remembers the channel, so the agent sees the broken normal map too. <a href="docs/guide.md#4-find-your-way-around-the-window">More</a>
+</td>
+<td width="50%" valign="top">
+<img src="docs/sunset.webp" alt="The red lamp on a wooden floor, against a low sun and purple hills">
+<h3>Judge it where it will live</h3>
+Put models under your own sky and on your own ground. Or let your agent read the look of your game and rebuild it here: fog, lamps, materials and colour grading. The engine stays closed. <a href="docs/reference.md#make-it-look-like-your-game">More</a>
+</td>
+</tr>
+</table>
+
+**Your agent has eyes too.** It can ask the open window for a picture of any model, from any side, before it calls the work done. The app takes it off screen, so your view never moves:
+
+```sh
+model-nudge picture models/desk_lamp.glb --from back
+```
+
+And the small things: mark a model as **final** and it stays out of reviews. Models reload by themselves when their files change. There is a light and a dark theme, and a 1.8 m figure for when you wonder how big that crate really is.
+
+**Opens** `glb` `gltf` `vrm` `fbx` `obj` `dae` `ply` `stl` `usdz`
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 22.12 or later, [Rust](https://rustup.rs) 1.94 or later and the [system packages for Tauri](https://v2.tauri.app/start/prerequisites/). In the folder of this project:
 
 ```sh
 npm install
-npm run dev
+npm run build
 ```
 
-Open the `examples` folder to try it.
+This leaves two programs in `target/release`: the app, `model-nudge-app`, and `model-nudge`, the command for your agent. Start the app and open the `examples` folder. The lamp, the stool and the crate are waiting for your opinion.
 
-`npm run build` leaves two programs in `target/release`: the app, `asset-review-app`, and the command for agents, `asset-review`. The app starts with the folder you used last. To start with another one, run `asset-review-app path/to/folder`.
+The app is developed and tested on Windows. Tauri also builds for macOS and Linux, but the app has not been tested there yet.
 
-## Review your models
+### Connect your agent
 
-1. Press **Open…** and pick a folder. The models inside it are listed by subfolder, or in [groups of your own](#settings). Click the name of a group to close or open it.
-2. Pick a model, find the angle that shows the problem and write what should change. The model joins the review as soon as you write.
-3. Repeat with other models, then press **Send**.
-
-To ask the agent for ideas, tick a model and leave its note empty.
-
-The app saves the angle, the light and the channel when a model joins the review. If you move the camera after that, press **Use this view** to save the new angle. The agent gets a picture taken from the saved view, with your sky and floor but without the figure for scale.
-
-**Mark as final** keeps a model out of reviews until you press **Allow changes again**. The instructions for the agent tell it to leave final models alone, but the app does not protect the files.
-
-| Control | Result |
-| --- | --- |
-| Drag | Turns around the model |
-| Drag with the right button | Moves the view |
-| Wheel or pinch | Zooms |
-| <kbd>F</kbd> or **Frame** | Shows the whole model |
-| <kbd>↑</kbd> <kbd>↓</kbd> | Goes to the previous or next model |
-| **Light** | Changes what lights the model, or shows it [as in your game](#make-it-look-like-your-game) |
-| **Channel** | Shows one texture on its own, or the wireframe |
-| **Floor** | Shows a grid, or [your own ground](#ground) |
-| **Turn** | Keeps turning around the model |
-| **Animate** | Plays the first animation, if the model has any |
-| **Scale** | Puts a figure 1.8 m tall next to the model |
-| **Compare** | Shows the version you sent [next to the new one](#compare-before-and-after) |
-
-### Compare before and after
-
-When a model changes after you sent it, press **Compare**. The version you sent is on the left and the new one on the right. Drag the line between them, or move it with the arrow keys. Both turn together, in the same light, channel and floor, and the facts show what changed, as in `7,824 → 4,584` triangles.
-
-**Send** and **Copy as text** keep a copy of each model as it is at that moment. There is one copy per model at most. The next review of the model replaces it, and **Mark as final** deletes it.
-
-If the version you sent was better, press **Go back to the version before**, below the note. The file of the model is that version again, and a note for your agent joins the review. It asks the agent to undo its change too, because an agent that builds the model from other files would bring the change back. The new version is kept in place of the copy, so **Take the new version again** undoes this. You can go back one version, until you send the model again or mark it as final.
-
-This works with `.glb`, `.vrm`, `.usdz`, `.ply` and `.stl`. The other formats may keep their textures in files of their own, which the app does not copy.
-
-### Follow the work
-
-After you press **Send**, the list says under each model how far it is:
-
-| In the list | Meaning |
-| --- | --- |
-| **Sent** | No agent has taken the review yet |
-| **In the queue**, **Next** | An agent has the review and has not started on this model, as far as the app can tell. **Next** is the first one in the order of the review |
-| **Working on it**, with a turning ring | The last model that the agent saved or photographed |
-| **Ready to review**, with a blinking dot | [Finished](#when-a-model-is-ready), and you have not looked at it yet |
-
-A line above the list says which model the agent works on and how many are done. Click it to go to that model.
-
-The app tells this from the files that change and the pictures that the agent asks for, so the agent does not have to report anything. It cannot see an agent think: a model may show **Next** while the agent is already reading about it. After 15 minutes without a sign, the line says so.
-
-### When a model is ready
-
-A blinking dot appears on a model in the list when your agent says that it is finished. The button above the list says how many there are and takes you to the next one. A closed group shows the dot too.
-
-The dot goes when you open the model. If it was already on screen, it goes when you turn the model or click in the panel next to it. Until then it stays, also after you close the app.
-
-A change in the file alone does not count, because an agent may save a model several times while it works. If the agent never says that a model is finished, the dot appears when it starts to wait for your next review.
-
-## Connect an agent
-
-The app does not start an agent or choose one. It works with any agent that can run a command on your computer.
+There is no plugin and no account. If your agent can run a command, it can do this.
 
 1. Open your folder in the app.
 2. Press **Copy instructions for an agent**.
 3. Paste them into the chat with your agent.
 
-The agent then runs `asset-review next`, which waits for your review and prints it. The window shows when an agent is listening. If none is, the review waits in the folder. If several are, the first one gets it.
+When the dot turns green, someone is listening. Write a note and press **Send**.
 
-`npm run build` puts the `asset-review` command next to the app. To have it everywhere, run `cargo install --path crates/cli`. Do this too if you use the app through `npm run dev`, which does not build the command.
+No commands? Press **Copy as text** and paste the review into any chat.
 
-If your agent cannot run commands, press **Copy as text** and paste the review into the chat. It comes without pictures.
+## Questions
 
-A review looks like this:
+<details>
+<summary><b>Which agents work?</b></summary>
+<br>
 
-```text
-Asset review, 1 item. Look at each picture, then change the model as its note asks.
+Any that can run a command on your computer. The app does not know or care which one it is. They only share files in a folder, `.model-nudge`.
+</details>
 
-1. Desk lamp
-   file: /home/me/models/furniture/desk_lamp.glb
-   note: Make the shade wider.
-   triangles: do not reduce them
-   picture: /home/me/models/.asset-review/pictures/1767225600000-1.jpg
-   view: camera at (0.412, 0.338, 0.690) looking at (0.081, 0.190, 0.000), glTF axes, studio light, final channel
-```
+<details>
+<summary><b>Do my models leave my computer?</b></summary>
+<br>
 
-Below it, `next` says how to [tell you that a model is finished](#when-a-model-is-ready) and how to [get a picture](#pictures-for-the-agent), so an agent that is already connected needs no new instructions.
+Not through this app: it makes no network requests and opens no port. Your agent is another matter. What it reads, pictures included, goes wherever that agent sends its data.
+</details>
 
-Each review is delivered once. If an agent loses one, move its file from `.asset-review/done` back to `.asset-review/inbox`.
+<details>
+<summary><b>Does it cost tokens while the agent waits?</b></summary>
+<br>
 
-### The command
+Not if your agent runs the command in the background. It sleeps until you press **Send**. What costs tokens is reading the review and working on the models.
+</details>
 
-| Command | Result |
-| --- | --- |
-| `asset-review next [folder]` | Waits for a review, prints it and exits |
-| `asset-review next --now` | Prints what is waiting, or nothing |
-| `asset-review done <model>...` | Tells you that these models are finished |
-| `asset-review picture <model>` | Gets a picture of a model from the app that is open |
-| `asset-review final [folder]` | Lists the models marked as final |
-| `asset-review models [folder]` | Lists every model |
-| `asset-review look [folder]` | Explains to an agent how to make the app look like your game |
+<details>
+<summary><b>The agent made it worse. Is my model gone?</b></summary>
+<br>
 
-- `next` prints every review that is waiting, oldest first.
-- A model is the path of its file, as the review gives it.
-- Without a folder, the command uses the nearest one that has an `.asset-review` folder or an `asset-review.json`, from the current folder upwards.
-- Errors go to standard error, with exit code 1.
+No. The app keeps the version you sent until you send the model again or mark it as final, and one click brings it back. This works with `.glb`, `.vrm`, `.usdz`, `.ply` and `.stl`. For a longer history, keep your models in Git.
+</details>
 
-Add `--json` for JSON. `next --json` prints a list of reviews:
+<details>
+<summary><b>Do I need a game, or an engine?</b></summary>
+<br>
 
-```json
-[
-  {
-    "sent": 1767225600000,
-    "items": [
-      {
-        "id": "furniture/desk_lamp.glb",
-        "note": "Make the shade wider.",
-        "choices": { "triangles": false },
-        "view": {
-          "light": "studio",
-          "channel": "final",
-          "camera": [0.412, 0.338, 0.69],
-          "target": [0.081, 0.19, 0.0]
-        },
-        "picture": "/home/me/models/.asset-review/pictures/1767225600000-1.jpg"
-      }
-    ]
-  }
-]
-```
+No. Any folder with 3D models will do.
+</details>
 
-`sent` is in milliseconds since 1970. `id` is the path from the folder with the models. `light` is `studio`, `day`, `dusk`, `dark` or the name of your sky. A choice that is missing is off. `view` and `picture` can be `null`.
+## Read on
 
-### Pictures for the agent
+- [**Guide**](docs/guide.md) · [**Guía**](docs/guide.es.md): from installing it to a good review, and what to do when something goes wrong.
+- [**Reference**](docs/reference.md): every control, command, setting and file, and how it stays safe.
+- [**Looks**](docs/look.md): how to describe the light and materials of your game.
+- [**Code**](docs/reference.md#develop): where everything is, and how to run the tests.
 
-An agent wants to see what it has made. Without help it opens another window of the app or renders the model elsewhere. With `asset-review picture` it asks the window you have open:
-
-```sh
-asset-review picture models/desk_lamp.glb --from back
-```
-
-```text
-picture: /home/me/models/.asset-review/shots/1767225600000-4242.jpg
-view: camera at (0.113, 0.320, -0.901) looking at (0.113, 0.194, 0.000), glTF axes, studio light, final channel
-model: from (-0.088, 0.000, -0.088) to (0.314, 0.387, 0.088), 7824 triangles
-```
-
-The app takes the picture off screen, with a camera and a copy of the model of its own. Your model, angle, light and notes stay as they are, and nothing you do changes the picture. While you turn a model, the picture waits for up to 3 seconds. The panel says **An agent is taking a picture** meanwhile.
-
-Whatever the agent leaves out is as in the last review of the model, so the first picture has your angle.
-
-| Option | Meaning |
-| --- | --- |
-| `--from <place>` | Where the camera stands: `front`, `back`, `left`, `right`, `top` or a point such as `1.5,1,2` |
-| `--at <point>` | What it looks at |
-| `--light <name>` | One of the lights in **Light** |
-| `--channel <name>` | `final`, `color`, `normal`, `rough`, `metal`, `ao` or `wire` |
-| `--before` | Shows the version that was sent |
-| `--draft <file>` | Shows another file in place of the model, before the agent saves it there. It has to be of a format that keeps everything in one file |
-| `--out <file.jpg>` | Where to put the picture |
-| `--json` | Prints JSON |
-
-- The app has to be open on the folder of the model. If it is not, the command says so.
-- Pictures have the floor you chose, like those of your reviews. If you change it, the next picture has the new one.
-- The app deletes them after a day, except for those with `--out`.
-
-## Make it look like your game
-
-The app can draw the models as your game does, with any engine, without running it. There are two ways: let your agent write the look of your game, or export a picture of the sky and a piece of ground yourself.
-
-### Let your agent do it
-
-1. Open **Light** and pick **Look like my game…**. This copies instructions.
-2. Paste them into the chat with your coding agent. It has to be able to read the code of your game.
-3. Leave the folder open in the app. The agent sees each result and corrects it.
-
-The agent reads the sky, sun, fog, ground, materials, lamps and colour grading from your game and writes them as small shaders into a `look` folder. Its lights then appear at the top of **Light**. The first time, the app switches to them. Pictures in reviews show them too.
-
-Commit the `look` folder and everyone on the project has it. [docs/look.md](docs/look.md) describes the files, in case you prefer to write them yourself.
-
-### Sky
-
-Without a look, a 360° picture and a model or picture of the ground already help. The app remembers your choice for each folder.
-
-1. Export your sky as one 360° picture, as shown below. It has to be twice as wide as it is tall (equirectangular), such as 4096 × 2048 px.
-2. In the app, open **Light**, then **Choose a sky…** and pick the file.
-3. If it is too dark or too bright, change the number next to ☀.
-
-The picture becomes the background, lights the model and shows in its reflections. The brightest part of the sky casts the shadows, so they fall away from your sun or moon.
-
-Use `.hdr` or `.exr` if you can, because they keep how bright the sun is. `.png`, `.jpg` and `.webp` work too, with softer light.
-
-How to export the picture:
-
-**Godot 4.** Put this in `_ready()` of a script on the parent of your `WorldEnvironment` and run the scene once. It also works if your sky is a shader:
-
-```gdscript
-var sky: Sky = $WorldEnvironment.environment.sky
-sky.radiance_size = Sky.RADIANCE_SIZE_2048  # sharper, only for the export
-for i in 30:
-	await get_tree().process_frame
-var picture := RenderingServer.sky_bake_panorama(sky.get_rid(), 1.0, false, Vector2i(4096, 2048))
-picture.save_exr("user://sky.exr")
-```
-
-The file is in the folder that **Project > Open User Data Folder** opens. If your shader leaves something out when `AT_CUBEMAP_PASS` is true, such as stars, it is missing in the picture too. Take that condition out while you export.
-
-**Unity.** Render a camera with [`Camera.RenderToCubemap`](https://docs.unity3d.com/ScriptReference/Camera.RenderToCubemap.html), turn the result into one picture with [`RenderTexture.ConvertToEquirect`](https://docs.unity3d.com/ScriptReference/RenderTexture.ConvertToEquirect.html) and save it.
-
-**Unreal.** Put a **Scene Capture Cube** in the level, give it a **Cube Render Target**, then right-click that asset and export it as `.hdr`.
-
-**Blender.** Render with Cycles and a panoramic camera set to **Equirectangular**, and save as OpenEXR or Radiance HDR.
-
-**No sky yet?** [Poly Haven](https://polyhaven.com/hdris) has free ones.
-
-### Ground
-
-Open **Floor**, then **Choose a file…** and pick one:
-
-- **A model** (`.glb`), such as a piece of your terrain, goes under the model you are looking at.
-- **A picture** (`.png`, `.jpg`, `.webp`) repeats in every direction. Set how many metres it covers. If the name says that it is the colour, as in `gravel_color.png`, the app also uses `gravel_normal.png` and `gravel_roughness.png` next to it.
-
-If your ground is made by a shader, export a piece of it from your engine as `.glb` with its textures baked.
-
-### Whole scenes
-
-To review a room or any other set of models together, build it in your engine or in Blender, export it as one `.glb` and save it in the folder with your models. The app lists it like any other model. It is a copy, so export it again when a model in it changes.
-
-### What does not come along
-
-With only a sky and a ground, there is no fog, movement, particles or colour grading. The files can be anywhere on your disk, and each person chooses their own.
-
-A look has all of those, but not effects that need the whole picture of the engine, such as global illumination or volumetric fog.
-
-## Formats
-
-| Files | Notes |
-| --- | --- |
-| `.glb`, `.gltf`, `.vrm` | Best choice: size, materials and textures are all defined |
-| `.fbx`, `.dae`, `.usdz` | Sizes are converted to metres |
-| `.obj` | With its `.mtl`. The file does not say its unit |
-| `.ply`, `.stl` | Shape only, plus colours in `.ply`. Read with Z up, without a unit |
-
-Textures and other parts in files of their own have to be inside the folder you open. The app also looks for them in folders such as `textures` nearby, and lists the ones it cannot find under **Missing files**.
-
-## Settings
-
-Put an `asset-review.json` in the folder you open. Everything in it is optional, and the app reads it again when you save it.
-
-```json
-{
-  "title": "Harbour props",
-  "models": "art/export",
-  "ignore": ["old"],
-  "groups": [
-    { "name": "Boats", "models": ["boat_*", "raft"] },
-    { "name": "Pier", "models": ["pier/*", "rope*"] }
-  ],
-  "choices": [
-    {
-      "id": "triangles",
-      "label": "Reduce triangles",
-      "on": "reduce them, keep the silhouette",
-      "off": "do not reduce them"
-    }
-  ]
-}
-```
-
-| Setting | Meaning | Without it |
-| --- | --- | --- |
-| `title` | The name in the window | The name of the folder |
-| `models` | Where the models are, inside the folder you open | The whole folder |
-| `ignore` | Names of folders to skip | `["node_modules", "target"]` |
-| `groups` | How the list is divided, in this order | One group for each subfolder |
-| `formats` | Endings of the files to list | [All it can read](#formats) |
-| `look` | The file with [the look of your game](#let-your-agent-do-it), such as `look/look.json`. Models in its folder are not listed | The lights of the app |
-| `choices` | The ticks next to each note. The agent gets the `on` or the `off` text of every one | **Reduce triangles** |
-
-`groups` puts models together without moving their files. Write their names without the ending. A `*` stands for anything, and a name with a `/` is a path from the folder with the models. A model goes to the first group that has it. The rest are listed after the groups, by subfolder.
-
-Your `ignore` and `choices` replace the ones in the last column. Folders that start with a dot are always skipped. A setting with any other name is an error.
-
-## Files
-
-The app keeps its files in `.asset-review`, inside the folder you open. Commit `final.json`. Git ignores the rest.
-
-| File | Contents |
-| --- | --- |
-| `final.json` | The models marked as final |
-| `floors.json` | The floors you chose and their size |
-| `skies.json` | The skies you chose and their brightness |
-| `inbox/` | Reviews that no agent has taken yet |
-| `done/` | Reviews that an agent has taken |
-| `pictures/` | The pictures sent with the reviews |
-| `before/` | The models as they were when you last sent them, to [compare](#compare-before-and-after) or go back to |
-| `ready/` | The models that an agent has finished, and whether you have seen them |
-| `asks/`, `shots/` | The pictures that agents ask for |
-| `working` | The model that an agent asked to see last |
-| `thumbs/` | The pictures in the list of models |
-| `listening` | Only there while an agent waits |
-| `look.log`, `look.jpg` | How the look came out, for the agent that writes it |
-
-When it opens a folder, the app deletes what is no longer of use:
-
-- pictures of reviews that an agent took more than 30 days ago
-- pictures in the list for versions that are gone
-- copies in `before` and marks in `ready` of models that are gone
-- pictures that agents asked for more than a day ago
-
-The copies in `before` never take more than 500 MB. The oldest go first. The app never empties `done`, which is small. You can delete any of these folders yourself.
-
-Notes you have not sent, the theme and the light and floor in use are kept with the data of the app on your computer. So is the path of the last folder.
-
-## Security
-
-- The app opens no port and makes no requests of its own. A content security policy blocks them in the window.
-- The window can only call the commands in [`src-tauri/src/main.rs`](src-tauri/src/main.rs). They read the folder you picked and the floors and skies you chose. They write only inside `.asset-review`, with two exceptions: the path of the last folder goes into the settings folder of the app, and **Go back to the version before** replaces the file of that model.
-- Models may name textures in other files. The window gets them only from inside the open folder.
-- An agent can ask for pictures of the models in the folder and of its own drafts. It cannot get a picture of your screen, and it cannot move or press anything in the window.
-- A look is made of shaders and numbers. It can draw, but not read files or start anything.
-- Any program that can write to the folder can also leave a review there. Treat a review as a request to change models, never as permission for anything else.
-
-## Limits
-
-- Floors have to be `.glb` files or pictures.
-- KTX2 textures are not supported yet. Draco and Meshopt compression are.
-- A note can have up to 4000 characters.
-
-## Develop
-
-| Folder | Contents |
-| --- | --- |
-| [`crates/core`](crates/core/src/lib.rs) | Models, reviews, settings, floors and skies. All the rules are here |
-| [`crates/cli`](crates/cli/src/main.rs) | The `asset-review` command |
-| [`docs/look.md`](docs/look.md) | How a look is written. `asset-review look` prints it |
-| [`src-tauri`](src-tauri/src/main.rs) | The app, and what its window may ask for |
-| [`src`](src/main.ts) | The window. The 3D view is in [`view.ts`](src/view.ts), the look of a game in [`look.ts`](src/look.ts) and the design system in [`tokens.css`](src/tokens.css) |
-| [`tests`](tests/app.mjs) | The test of the real window |
-| [`examples`](examples/make.py) | Example models and a floor, with the script that builds them |
-
-The app and the command never talk to each other. They share the files in `.asset-review`.
-
-```sh
-npm run check
-```
-
-This checks the types and runs the Rust tests. On Windows, `npm run test:app`, `npm run test:agent`, `npm run test:formats` and `npm run test:look` drive the real window. Build it first with `npm run build`. Add a folder, as in `npm run test:app shots`, to save pictures of each step.
-
-To build the examples again you need [Blender](https://www.blender.org) 5. This replaces every example model, including any you marked as final:
-
-```sh
-blender -b --factory-startup -P examples/make.py
-```
+## License
 
 [MIT](LICENSE). The font is [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), under the [SIL Open Font License](public/hanken-grotesk-OFL.txt). The example models and floor are [CC0](https://creativecommons.org/publicdomain/zero/1.0/), made by [`examples/make.py`](examples/make.py).

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { allow, cli, finish, helpers, ok, open, root, sleep, temp, until } from './window.mjs';
 
-const work = join(temp, 'Look'), at = (...p) => join(work, ...p), log = () => readFile(at('.asset-review/look.log'), 'utf8').catch(() => '');
+const work = join(temp, 'Look'), at = (...p) => join(work, ...p), log = () => readFile(at('.model-nudge/look.log'), 'utf8').catch(() => '');
 await mkdir(at('look'), { recursive: true });
 await cp(join(root, 'tests/models/gltf'), at('gltf'), { recursive: true });
 await cp(join(root, 'examples/furniture'), at('furniture'), { recursive: true }).catch(() => {});
@@ -33,10 +33,10 @@ await finish(async () => {
   await crate();
   ok('an unsaid look is not used', await page.$eval('#light', e => e.value) === 'studio');
   ok('the copied text says where to start', execFileSync(cli, ['look', work], { encoding: 'utf8' }).includes(at('look', 'look.json')));
-  await writeFile(at('asset-review.json'), '{ "look": "look/look.json" }');
+  await writeFile(at('model-nudge.json'), '{ "look": "look/look.json" }');
   ok('takes a new look by itself', await until(() => page.$eval('#light', e => e.selectedOptions[0].textContent === 'Red sky')), await text('#said'));
   ok('and says that it works', await until(async () => (await log()).startsWith('The look works')), await log());
-  ok('with a picture', (await stat(at('.asset-review/look.jpg')).catch(() => ({ size: 0 }))).size > 1000);
+  ok('with a picture', (await stat(at('.model-nudge/look.jpg')).catch(() => ({ size: 0 }))).size > 1000);
   await crate(); await snap('look');
   const red = await colours(); ok('draws the sky, the ground and the material', red.red > 100 && red.green > 500 && red.blue > 100, red);
   ok('the floor is that of the look', await page.$eval('#floor', e => e.selectedOptions[0].textContent) === 'From the look');
@@ -58,7 +58,7 @@ await finish(async () => {
   await writeFile(at('look/sky.glsl'), 'vec3 sky(vec3 d) {\n  return tone * nothing;\n}');
   ok('a mistake names the file and the line', await until(async () => /sky\.glsl:2:.*nothing/.test(await log())), await log());
   ok('and the window says it', /sky\.glsl:2/.test(await text('#said')), await text('#said'));
-  ok('without an old picture', !await stat(at('.asset-review/look.jpg')).catch(() => null));
+  ok('without an old picture', !await stat(at('.model-nudge/look.jpg')).catch(() => null));
   await writeFile(at('look/sky.glsl'), 'vec3 sky(vec3 d) { return tone; }');
   ok('it recovers', await until(async () => (await log()).startsWith('The look works')), await log()); await sleep(300);
   const again = await colours(); ok('and draws again', again.red > 100 && again.green > 500, again);
