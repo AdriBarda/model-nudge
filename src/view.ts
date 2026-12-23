@@ -83,7 +83,10 @@ export class View {
   private mixer: THREE.AnimationMixer | null = null;
   private last = performance.now();
   private ticket = 0;
-  private stale = true;   // something changed since the last frame
+  private stale = true;   // something other than the camera changed since the last frame
+  private seen = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };   // the camera of the last frame
+  private moved = 0;
+  private wheel = 0;      // zoom still to come, in pixels of scrolling
   light = 'studio';
   channel = 'final';
   turning = false;
@@ -103,6 +106,7 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, context });
     canvas.addEventListener('webglcontextrestored', () => { this.stale = true; });
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;   // moving the camera does not move the shadows
     this.renderer.toneMapping = THREE.NeutralToneMapping;   // made to keep the colours of a material as they are
     this.around = new Surroundings(this.renderer);
     this.sun.castShadow = true;
@@ -111,11 +115,19 @@ export class View {
     this.floor.receiveShadow = true;
     this.figure.visible = false;
     this.scene.add(this.sun, this.sun.target, this.floor, this.grid, this.figure);
+    // Ahead of the controls, which would jump one step per notch.
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.wheel += e.deltaY * ([1, 33, 300][e.deltaMode] ?? 1) * (e.ctrlKey ? 5 : 1);   // a pinch on a touchpad arrives with ctrl
+    }, { passive: false });
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
     this.controls.autoRotateSpeed = 1.4;
   }
+
+  /** The camera is moving, so long work can wait. */
+  get busy() { return performance.now() - this.moved < 400; }
 
   get person() { return this.figure.visible; }
   set person(on: boolean) { this.figure.visible = on; this.stale = true; }
@@ -200,10 +212,27 @@ export class View {
     const a = THREE.MathUtils.degToRad(yaw), e = THREE.MathUtils.degToRad(pitch), t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const wide = Math.cos(a) * s.x + Math.sin(a) * s.z, deep = Math.sin(a) * s.x + Math.cos(a) * s.z, tall = s.y * Math.cos(e) + deep * Math.sin(e);
     const d = Math.max(0.02, Math.max(tall / 2 / t, wide / 2 / t / this.camera.aspect) * 1.18 + deep * 0.4);
+    this.halt();
     this.camera.position.set(c.x + Math.sin(a) * Math.cos(e) * d, c.y + Math.sin(e) * d, c.z + Math.cos(a) * Math.cos(e) * d);
     this.controls.target.copy(c);
     this.reach();
     this.controls.update();
+  }
+  /** Drop what is left of the last push. */
+  private halt() {
+    this.wheel = 0;
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
+  }
+  private zoom(dt: number) {
+    if (!this.wheel) return;
+    const part = Math.abs(this.wheel) < 0.2 ? this.wheel : this.wheel * (1 - Math.exp(-dt / 0.07));
+    this.wheel -= part;
+    const arm = this.camera.position.clone().sub(this.controls.target), old = arm.length();
+    const now = THREE.MathUtils.clamp(old * Math.exp(part * 0.0012), this.controls.minDistance, this.controls.maxDistance);
+    if (now === old) this.wheel = 0;
+    this.camera.position.copy(this.controls.target).add(arm.setLength(now));
   }
   private reach() {
     const d = Math.max(this.camera.position.distanceTo(this.controls.target), this.now?.facts.size.length() ?? 1);
@@ -220,6 +249,7 @@ export class View {
   look(s: Shot) {
     if (this.channel !== s.channel) this.setChannel(s.channel);
     if (this.light !== s.light) this.setLight(s.light);
+    this.halt();
     this.camera.position.fromArray(s.camera);
     this.controls.target.fromArray(s.target);
     this.reach();
@@ -231,11 +261,11 @@ export class View {
     const size = this.renderer.getSize(new THREE.Vector2()), ratio = this.renderer.getPixelRatio(), aid = this.figure.visible;
     this.figure.visible = false;
     this.resize(w, h, 1);
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     const url = this.canvas.toDataURL('image/jpeg', quality);
     this.figure.visible = aid;
-    this.resize(size.x, size.y, ratio);
-    this.renderer.render(this.scene, this.camera);
+    this.resize(size.x, size.y, ratio);   // and draw the usual picture again on the next frame
     return url;
   }
 
@@ -243,10 +273,20 @@ export class View {
     const t = performance.now(), dt = Math.min(0.05, (t - this.last) / 1000);
     this.last = t;
     if (this.playing) this.mixer?.update(dt);
+    this.zoom(dt);
     this.controls.autoRotate = this.turning;
+    this.controls.dampingFactor = 1 - Math.exp(-dt / 0.06);   // the same glide on every screen
+    this.controls.update(dt);
     // Draw only when the picture changes, and leave the graphics card to other programs.
-    if (!this.controls.update(dt) && !this.stale && !this.playing) return;
+    // The controls keep quiet about small steps, so compare with the last frame here.
+    const { position, quaternion } = this.camera, far = position.distanceTo(this.controls.target);
+    const still = this.seen.position.distanceTo(position) < far * 1e-5 && this.seen.quaternion.angleTo(quaternion) < 1e-5;
+    if (still && !this.stale && !this.playing) return;
+    if (!still) this.moved = t;
+    if (this.stale || this.playing) this.renderer.shadowMap.needsUpdate = true;
     this.stale = false;
+    this.seen.position.copy(position);
+    this.seen.quaternion.copy(quaternion);
     this.renderer.render(this.scene, this.camera);
   }
 
