@@ -1,12 +1,12 @@
 import { View } from './view';
-import { desk, type Model } from './desk';
+import { desk, sourceOf, type Model } from './desk';
 
 /** Fill in the pictures of the list one by one, in the order they are given. Rendered once, then read from disk. */
 export class Thumbs {
   private run = 0;
   constructor(private put: (id: string, url: string) => void, private busy: () => boolean) {}
 
-  async start(models: Model[]) {
+  async start(models: Model[], base: string) {
     const run = ++this.run, missing: Model[] = [];
     for (const m of models) {
       const url = await desk.thumb(m.id).catch(() => null);
@@ -21,7 +21,7 @@ export class Thumbs {
       if (run !== this.run) break;
       try {
         view.resize(176, 176, 1);
-        const facts = await view.show(m.id, () => desk.model(m.id));
+        const facts = await view.show(m.id, sourceOf(m, base));
         if (run !== this.run) break;
         if (facts) {
           const url = view.picture(176, 176, 'image/png');   // see-through, for any theme

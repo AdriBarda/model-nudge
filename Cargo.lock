@@ -45,6 +45,7 @@ dependencies = [
  "asset-review-core",
  "base64 0.22.1",
  "notify",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",

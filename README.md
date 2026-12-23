@@ -4,9 +4,9 @@ A desktop app to look through a folder of 3D models, write down what should chan
 
 ![The window: list of models, viewer and notes](docs/window.png)
 
-- Opens any folder with `.glb` files and follows the changes on disk.
+- Opens any folder with [3D models](#formats) and follows the changes on disk.
 - Shows each texture on its own, the wireframe, four lights and a figure for scale.
-- Puts the sky and the ground of your game around the models.
+- Shows the models [as they look in your game](#make-it-look-like-your-game): its sky, light, ground, materials and effects.
 - Saves the camera angle with each note, so the agent sees what you saw.
 - Keeps the models you mark as final out of reviews, and tells the agent not to change them.
 - Has a light and a dark theme.
@@ -43,7 +43,7 @@ The app saves the angle, the light and the channel when a model joins the review
 | Wheel or pinch | Zooms |
 | <kbd>F</kbd> or **Frame** | Shows the whole model |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Goes to the previous or next model |
-| **Light** | Changes what lights the model, or puts [your own sky](#make-it-look-like-your-game) around it |
+| **Light** | Changes what lights the model, or shows it [as in your game](#make-it-look-like-your-game) |
 | **Channel** | Shows one texture on its own, or the wireframe |
 | **Floor** | Shows a grid, or [your own ground](#ground) |
 | **Turn** | Keeps turning around the model |
@@ -87,6 +87,7 @@ Each review is delivered once. If an agent loses one, move its file from `.asset
 | `asset-review next --now` | Prints what is waiting, or nothing |
 | `asset-review final [folder]` | Lists the models marked as final |
 | `asset-review models [folder]` | Lists every model |
+| `asset-review look [folder]` | Explains to an agent how to make the app look like your game |
 
 - `next` prints every review that is waiting, oldest first.
 - Without a folder, the command uses the nearest one that has an `.asset-review` folder or an `asset-review.json`, from the current folder upwards.
@@ -120,9 +121,21 @@ Add `--json` for JSON. `next --json` prints a list of reviews:
 
 ## Make it look like your game
 
-You can review the models in the surroundings they are made for: the sky of your game around them, its light on them and its ground under them. This works with any engine, because the app only reads two files: a 360° picture for the sky, and a model or a picture for the ground. You export them once, and the app remembers your choice for each folder.
+The app can draw the models as your game does, with any engine, without running it. There are two ways: let your agent write the look of your game, or export a picture of the sky and a piece of ground yourself.
+
+### Let your agent do it
+
+1. Open **Light** and pick **Look like my game…**. This copies instructions.
+2. Paste them into the chat with your coding agent. It has to be able to read the code of your game.
+3. Leave the folder open in the app. The agent sees each result and corrects it.
+
+The agent reads the sky, sun, fog, ground, materials, lamps and colour grading from your game and writes them as small shaders into a `look` folder. Its lights then appear at the top of **Light**. The first time, the app switches to them. Pictures in reviews show them too.
+
+Commit the `look` folder and everyone on the project has it. [docs/look.md](docs/look.md) describes the files, in case you prefer to write them yourself.
 
 ### Sky
+
+Without a look, a 360° picture and a model or picture of the ground already help. The app remembers your choice for each folder.
 
 1. Export your sky as one 360° picture, as shown below. It has to be twice as wide as it is tall (equirectangular), such as 4096 × 2048 px.
 2. In the app, open **Light**, then **Choose a sky…** and pick the file.
@@ -170,7 +183,38 @@ To review a room or any other set of models together, build it in your engine or
 
 ### What does not come along
 
-Fog, clouds that move, particles and the colour grading of your game are not shown. The files can be anywhere on your disk, and each person chooses their own.
+With only a sky and a ground, there is no fog, movement, particles or colour grading. The files can be anywhere on your disk, and each person chooses their own.
+
+A look has all of those, but not effects that need the whole picture of the engine, such as global illumination or volumetric fog.
+
+### Open it in your engine
+
+If you have a program that shows a model in your engine, the app can start it and keep it in step. Name it in the settings:
+
+```json
+{ "viewer": { "label": "View in engine", "command": ["godot", "--path", "/home/me/asset-review/viewers/godot", "--", "{view}"] } }
+```
+
+A button with that label appears next to the model. `{model}` stands for the path of the model, `{folder}` for the open folder and `{view}` for `.asset-review/view.json`. With `{view}`, the program should read that file again whenever it changes, and close when it is gone:
+
+```json
+{ "model": "/home/me/models/lamp.glb", "id": "lamp.glb", "modified": 1767225600000, "camera": [1.2, 0.9, 2.1], "target": [0, 0.5, 0], "fov": 32, "front": 1 }
+```
+
+Positions are in metres, Y up. `modified` grows when the model changes, and `front` when the button is pressed again. Without `{view}`, the program starts again for each model. What it prints goes to `.asset-review/viewer.log`.
+
+[`viewers/godot`](viewers/godot/viewer.gd) is an example for Godot 4 that opens `.glb`, `.gltf`, `.vrm` and `.fbx`. Other engines need one of their own.
+
+## Formats
+
+| Files | Notes |
+| --- | --- |
+| `.glb`, `.gltf`, `.vrm` | Best choice: size, materials and textures are all defined |
+| `.fbx`, `.dae`, `.usdz` | Sizes are converted to metres |
+| `.obj` | With its `.mtl`. The file does not say its unit |
+| `.ply`, `.stl` | Shape only, plus colours in `.ply`. Read with Z up, without a unit |
+
+Textures and other parts in files of their own have to be inside the folder you open. The app also looks for them in folders such as `textures` nearby, and lists the ones it cannot find under **Missing files**.
 
 ## Settings
 
@@ -202,9 +246,12 @@ Put an `asset-review.json` in the folder you open. Everything in it is optional,
 | `models` | Where the models are, inside the folder you open | The whole folder |
 | `ignore` | Names of folders to skip | `["node_modules", "target"]` |
 | `groups` | How the list is divided, in this order | One group for each subfolder |
+| `formats` | Endings of the files to list | [All it can read](#formats) |
+| `look` | The file with [the look of your game](#let-your-agent-do-it), such as `look/look.json`. Models in its folder are not listed | The lights of the app |
+| `viewer` | [A program of yours](#open-it-in-your-engine) that shows the model | No button |
 | `choices` | The ticks next to each note. The agent gets the `on` or the `off` text of every one | **Reduce triangles** |
 
-`groups` puts models together without moving their files. Write their names without `.glb`. A `*` stands for anything, and a name with a `/` is a path from the folder with the models. A model goes to the first group that has it. The rest are listed after the groups, by subfolder.
+`groups` puts models together without moving their files. Write their names without the ending. A `*` stands for anything, and a name with a `/` is a path from the folder with the models. A model goes to the first group that has it. The rest are listed after the groups, by subfolder.
 
 Your `ignore` and `choices` replace the ones in the last column. Folders that start with a dot are always skipped. A setting with any other name is an error.
 
@@ -222,6 +269,8 @@ The app keeps its files in `.asset-review`, inside the folder you open. Commit `
 | `pictures/` | The pictures sent with the reviews |
 | `thumbs/` | The pictures in the list of models |
 | `listening` | Only there while an agent waits |
+| `look.log`, `look.jpg` | How the look came out, for the agent that writes it |
+| `view.json`, `viewer.log` | What the window shows, for your own viewer, and what that program printed |
 
 The app never empties `done`, `pictures` or `thumbs`. You can delete them. It makes the pictures in the list again when it needs them.
 
@@ -230,12 +279,15 @@ Notes you have not sent, the theme and the light and floor in use are kept with 
 ## Security
 
 - The app opens no port and makes no requests of its own. A content security policy blocks them in the window.
-- The window can only call the commands in [`src-tauri/src/main.rs`](src-tauri/src/main.rs). They read the folder you picked and the floors and skies you chose. They write only inside `.asset-review`, except for the path of the last folder, which goes into the settings folder of the app.
+- The window can only call the commands in [`src-tauri/src/main.rs`](src-tauri/src/main.rs). They read the folder you picked and the floors and skies you chose. They write only inside `.asset-review`, except for the path of the last folder and the viewers you allowed, which go into the settings folder of the app.
+- Models may name textures in other files. The window gets them only from inside the open folder.
+- A look is made of shaders and numbers. It can draw, but not read files or start anything.
+- The only program the app can start is the `viewer` in the settings of a folder. It asks you first, shows the command, and asks again if the command changes.
 - Any program that can write to the folder can also leave a review there. Treat a review as a request to change models, never as permission for anything else.
 
 ## Limits
 
-- Models have to be `.glb` files. `.gltf` files are not listed.
+- Floors have to be `.glb` files or pictures.
 - KTX2 textures are not supported yet. Draco and Meshopt compression are.
 - A note can have up to 4000 characters.
 
@@ -245,8 +297,9 @@ Notes you have not sent, the theme and the light and floor in use are kept with 
 | --- | --- |
 | [`crates/core`](crates/core/src/lib.rs) | Models, reviews, settings, floors and skies. All the rules are here |
 | [`crates/cli`](crates/cli/src/main.rs) | The `asset-review` command |
+| [`docs/look.md`](docs/look.md) | How a look is written. `asset-review look` prints it |
 | [`src-tauri`](src-tauri/src/main.rs) | The app, and what its window may ask for |
-| [`src`](src/main.ts) | The window. The 3D view is in [`view.ts`](src/view.ts) and the design system in [`tokens.css`](src/tokens.css) |
+| [`src`](src/main.ts) | The window. The 3D view is in [`view.ts`](src/view.ts), the look of a game in [`look.ts`](src/look.ts) and the design system in [`tokens.css`](src/tokens.css) |
 | [`tests`](tests/app.mjs) | The test of the real window |
 | [`examples`](examples/make.py) | Example models and a floor, with the script that builds them |
 
@@ -256,7 +309,7 @@ The app and the command never talk to each other. They share the files in `.asse
 npm run check
 ```
 
-This checks the types and runs the Rust tests. On Windows, `npm run test:app` drives the real window. Build it first with `npm run build`. Add a folder, as in `npm run test:app shots`, to save pictures of each step.
+This checks the types and runs the Rust tests. On Windows, `npm run test:app`, `npm run test:formats` and `npm run test:look` drive the real window. Build it first with `npm run build`. Add a folder, as in `npm run test:app shots`, to save pictures of each step.
 
 To build the examples again you need [Blender](https://www.blender.org) 5. This replaces every example model, including any you marked as final:
 

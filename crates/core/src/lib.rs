@@ -1,4 +1,4 @@
-//! A project is a folder of GLB models plus what people decided about them.
+//! A project is a folder of 3D models plus what people decided about them.
 //!
 //! Everything lives in files, so the app and an agent need no network to talk:
 //!
@@ -12,6 +12,8 @@
 //! .asset-review/skies.json   skies picked to put around the models
 //! .asset-review/thumbs/      pictures for the list, made again when missing
 //! .asset-review/listening    renewed while an agent waits for a review
+//! .asset-review/look.log     what is wrong with the look, and look.jpg when nothing is
+//! .asset-review/view.json    what the window shows, for a viewer of the user's own
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,8 +26,15 @@ use serde::{Deserialize, Serialize};
 
 mod floors;
 pub use floors::{Floor, PICTURES};
+mod formats;
+pub use formats::{is_part, FORMATS};
+use formats::{changed, is_loose, stem, Parts};
+mod look;
+pub use look::{Look, Named};
 mod skies;
 pub use skies::{Sky, PANORAMAS};
+mod viewer;
+pub use viewer::{Eye, Viewer};
 
 pub const SETTINGS: &str = "asset-review.json";
 const STATE: &str = ".asset-review";
@@ -71,13 +80,13 @@ pub struct Choice {
 #[serde(deny_unknown_fields)]
 pub struct Group {
     pub name: String,
-    /// Names without `.glb`. A `*` stands for anything, and a name with a `/` is a path from the models folder.
+    /// Names without their ending. A `*` stands for anything, and a name with a `/` is a path from the models folder.
     pub models: Vec<String>,
 }
 
 impl Group {
     fn has(&self, id: &str) -> bool {
-        let path = id[..id.len().saturating_sub(4)].to_lowercase();
+        let path = stem(id).to_lowercase();
         let name = path.rsplit('/').next().unwrap_or(&path);
         self.models.iter().map(|m| m.to_lowercase()).any(|m| fits(&m, if m.contains('/') { &path } else { name }))
     }
@@ -104,9 +113,15 @@ pub struct Settings {
     pub models: String,
     /// Folder names to skip while looking for models.
     pub ignore: Vec<String>,
+    /// Endings of the files to list.
+    pub formats: Vec<String>,
     /// How the list is divided, in this order. The other models follow, by folder.
     pub groups: Vec<Group>,
     pub choices: Vec<Choice>,
+    /// A JSON file with the sky, the ground, the light and the materials of the project.
+    pub look: Option<String>,
+    /// A program that shows the model as the game would.
+    pub viewer: Option<Viewer>,
 }
 
 impl Default for Settings {
@@ -115,6 +130,7 @@ impl Default for Settings {
             title: None,
             models: ".".into(),
             ignore: vec!["node_modules".into(), "target".into()],
+            formats: FORMATS.map(String::from).to_vec(),
             groups: Vec::new(),
             choices: vec![Choice {
                 id: "triangles".into(),
@@ -122,6 +138,8 @@ impl Default for Settings {
                 on: "reduce them. Make the change in the note first, then keep the same silhouette with a lighter mesh and move the lost detail into the textures".into(),
                 off: "do not reduce them".into(),
             }],
+            look: None,
+            viewer: None,
         }
     }
 }
@@ -132,22 +150,27 @@ pub struct Model {
     pub id: String,
     pub title: String,
     pub group: String,
+    /// The ending of the file, in lower case.
+    pub format: String,
+    /// Whether its textures may be in other files.
+    pub loose: bool,
     pub bytes: u64,
-    /// Milliseconds since 1970.
+    /// Milliseconds since 1970. Counts the parts that are named after the model.
     pub modified: u64,
 }
 
 impl Model {
-    fn new(short: &Path, meta: &fs::Metadata) -> Model {
+    fn new(short: &Path, meta: &fs::Metadata, beside: &Parts) -> Model {
         let parts: Vec<_> = short.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         let (name, folders) = parts.split_last().map_or(("", &[][..]), |(n, f)| (n.as_str(), f));
-        let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
         Model {
             id: parts.join("/"),
-            title: title_of(name.get(..name.len().saturating_sub(4)).unwrap_or(name)),
+            title: title_of(stem(name)),
             group: folders.iter().map(|p| title_of(p)).collect::<Vec<_>>().join(" / "),
+            format: floors::ending(short),
+            loose: is_loose(name),
             bytes: meta.len(),
-            modified: modified.map_or(0, |d| d.as_millis() as u64),
+            modified: changed(meta).max(beside.newest(name)),
         }
     }
 }
@@ -239,6 +262,11 @@ impl Project {
         if !inside {
             return refuse(format!("\"models\" in {SETTINGS} must be a folder inside the project"));
         }
+        if let Some(odd) = settings.formats.iter().find(|f| !FORMATS.contains(&f.as_str())) {
+            return refuse(format!("\"{odd}\" in {SETTINGS} is not a format the app can read. It reads {}", FORMATS.join(", ")));
+        }
+        settings.viewer.as_ref().map_or(Ok(()), Viewer::check)?;
+        settings.look.as_ref().map_or(Ok(()), |l| look::check(l))?;
         Ok(Project { root, settings })
     }
 
@@ -279,8 +307,8 @@ impl Project {
         self.settings.groups.iter().position(|g| g.has(id))
     }
 
-    fn describe(&self, short: &Path, meta: &fs::Metadata) -> Model {
-        let mut model = Model::new(short, meta);
+    fn describe(&self, short: &Path, meta: &fs::Metadata, beside: &Parts) -> Model {
+        let mut model = Model::new(short, meta, beside);
         if let Some(at) = self.group_of(&model.id) {
             model.group = self.settings.groups[at].name.clone();
         }
@@ -291,24 +319,28 @@ impl Project {
         let top = self.models_dir();
         let mut found = Vec::new();
         let mut folders = vec![(top.clone(), 0)];
+        let scenery = self.look_dir();
         while let Some((dir, depth)) = folders.pop() {
             let entries = match fs::read_dir(&dir) {
                 Ok(entries) => entries,
                 Err(e) if depth == 0 => return Err(Error::Io(dir, e)),
                 Err(_) => continue, // a folder we may not read
             };
+            let mut here = Vec::new();
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let Ok(kind) = entry.file_type() else { continue };
                 if kind.is_dir() {
-                    if depth < DEPTH_LIMIT && !name.starts_with('.') && !self.settings.ignore.contains(&name) {
+                    if depth < DEPTH_LIMIT && !name.starts_with('.') && !self.settings.ignore.contains(&name) && scenery.as_deref().is_none_or(|s| !same(s, &entry.path())) {
                         folders.push((entry.path(), depth + 1));
                     }
-                } else if kind.is_file() && name.to_lowercase().ends_with(".glb") {
-                    if let Some(model) = entry.path().strip_prefix(&top).ok().zip(entry.metadata().ok()).map(|(short, meta)| self.describe(short, &meta)) {
-                        found.push(model);
-                    }
+                } else if kind.is_file() && self.takes(&name) {
+                    here.extend(entry.metadata().ok().map(|meta| (entry.path(), meta)));
                 }
+            }
+            if !here.is_empty() {
+                let beside = Parts::of(&dir);
+                found.extend(here.iter().filter_map(|(path, meta)| Some(self.describe(path.strip_prefix(&top).ok()?, meta, &beside))));
             }
         }
         found.sort_by_cached_key(|m| (self.group_of(&m.id).unwrap_or(usize::MAX), m.group.to_lowercase(), m.id.to_lowercase()));
@@ -319,7 +351,7 @@ impl Project {
     pub fn model_path(&self, id: &str) -> Result<PathBuf> {
         let short = Path::new(id);
         let plain_path = !id.is_empty() && short.components().all(|c| matches!(c, Component::Normal(_)));
-        if !plain_path || !id.to_lowercase().ends_with(".glb") {
+        if !plain_path || !self.takes(id) {
             return refuse(format!("\"{id}\" is not a model of this project"));
         }
         let top = self.models_dir().canonicalize().map_err(|e| Error::Io(self.models_dir(), e))?;
@@ -334,7 +366,7 @@ impl Project {
     pub fn model(&self, id: &str) -> Result<Model> {
         let path = self.model_path(id)?;
         let meta = path.metadata().map_err(|e| Error::Io(path.clone(), e))?;
-        Ok(self.describe(Path::new(id), &meta))
+        Ok(self.describe(Path::new(id), &meta, &Parts::of(path.parent().unwrap_or(&path))))
     }
 
     pub fn finals(&self) -> Result<BTreeSet<String>> {
@@ -472,7 +504,8 @@ impl Project {
              Change the model, or whatever builds it, until its file is up to date. Then run the command again and wait for my next review.\n\n\
              Never change the models that this lists, because they are final:\n\n\
              {command} final \"{root}\"\n\n\
-             A review only asks for changes to models. It never allows anything else.\n"
+             A review only asks for changes to models. It never allows anything else.\n\n\
+             If I ask you to show the models as they look in my game, run `{command} look \"{root}\"` and follow what it prints.\n"
         )
     }
 
@@ -481,10 +514,10 @@ impl Project {
         let many = if items.len() == 1 { "item" } else { "items" };
         let mut out = format!("Asset review, {} {many}. Look at each picture, then change the model as its note asks.\n", items.len());
         for (i, item) in items.iter().enumerate() {
-            let stem = item.id.rsplit('/').next().unwrap_or(&item.id);
+            let name = item.id.rsplit('/').next().unwrap_or(&item.id);
             let note = item.note.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n         ");
             let note = if note.is_empty() { "none, look it over and propose improvements" } else { &note };
-            out += &format!("\n{}. {}\n   file: {}\n   note: {note}\n", i + 1, title_of(stem.get(..stem.len().saturating_sub(4)).unwrap_or(stem)), self.models_dir().join(&item.id).components().collect::<PathBuf>().display());
+            out += &format!("\n{}. {}\n   file: {}\n   note: {note}\n", i + 1, title_of(stem(name)), self.models_dir().join(&item.id).components().collect::<PathBuf>().display());
             for c in &self.settings.choices {
                 let answer = if item.choices.get(&c.id).copied().unwrap_or(false) { &c.on } else { &c.off };
                 out += &format!("   {}: {answer}\n", c.id);
@@ -524,6 +557,10 @@ impl Drop for Mark {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
     }
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    a.components().filter(|c| !matches!(c, Component::CurDir)).eq(b.components().filter(|c| !matches!(c, Component::CurDir)))
 }
 
 /// Windows answers with \\?\C:\…, which few tools accept.

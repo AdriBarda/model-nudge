@@ -9,6 +9,8 @@
     "build": "tauri build --no-bundle && cargo build --release -p asset-review-cli",
     "check": "tsc && cargo test --workspace",
     "test:app": "node tests/app.mjs",
+    "test:formats": "node tests/formats.mjs",
+    "test:look": "node tests/look.mjs",
     "web:dev": "vite",
     "web:build": "tsc && vite build",
     "tauri": "tauri"
