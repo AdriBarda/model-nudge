@@ -22,7 +22,7 @@ const run = (...args) => new Promise(done => { const p = execFile(cli, args, { e
 let program, browser, expected = null, blocked = null;   // `blocked` collects the complaints of a refused request
 async function open(...args) {
   // Its own profile: the test neither sees nor touches the settings of the installed app.
-  program = spawn(app, args, { env: { ...process.env, APPDATA: join(temp, 'roaming'), LOCALAPPDATA: join(temp, 'local'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: 'inherit' });
+  program = spawn(app, args, { env: { ...process.env, ASSET_REVIEW_CONFIG: join(temp, 'config'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: 'inherit' });
   browser = await until(() => puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }).catch(() => null), 30000);
   const page = await until(async () => (await browser.pages()).find(p => /tauri/.test(p.url())));
   page.on('pageerror', e => { if (!expected?.test(e.message)) ok('no error in the window', false, e.message); });
