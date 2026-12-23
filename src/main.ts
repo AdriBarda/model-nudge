@@ -30,7 +30,7 @@ const ready = () => folder ? drafts.items(folder.models.map(m => m.id).filter(id
 const thumbs = new Thumbs((id, url) => {
   pictures.set(id, url);
   $('list').querySelector(`[data-id="${CSS.escape(id)}"] .pic`)?.replaceWith(make('img', { className: 'pic', src: url, alt: '' }));
-});
+}, () => view.busy);
 
 // ---- list
 

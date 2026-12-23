@@ -62,6 +62,24 @@ try {
   await page.type('#search', 'stool'); ok('search narrows the list', (await rows()).length === 1);
   await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace'); ok('and gives it back', (await rows()).length === 3);
 
+  // Moving around. Keep the real mouse out of the window meanwhile.
+  await page.evaluate(() => {
+    const clear = WebGL2RenderingContext.prototype.clear;
+    window.drawn = 0; window.shown = 0;
+    WebGL2RenderingContext.prototype.clear = function (bits) { if (this.canvas.id === 'canvas' && !this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)) window.drawn++; return clear.call(this, bits); };
+    (function tick() { window.shown++; requestAnimationFrame(tick); })();
+  });
+  const share = async act => { await page.evaluate(() => { window.drawn = window.shown = 0; }); await act(); return page.evaluate(() => window.drawn / window.shown); };
+  const area = await (await page.$('#canvas')).boundingBox(), mid = [area.x + area.width / 2, area.y + area.height / 2];
+  await page.mouse.move(...mid); await sleep(600); before = await pixels();
+  let part = await share(async () => { await page.mouse.wheel({ deltaY: -100 }); await sleep(200); });
+  ok('one notch of the wheel glides', part > .7, part);
+  await sleep(700); ok('and zooms', differ(before, await pixels()) > 1);
+  part = await share(async () => { await page.mouse.down(); for (let i = 1; i <= 60; i++) { await page.mouse.move(mid[0] + i * .1, mid[1]); await sleep(8); } });
+  await page.mouse.up(); ok('a slow drag draws every frame', part > .7, part);
+  await sleep(1200); part = await share(() => sleep(400)); ok('nothing is drawn at rest', part === 0, part);
+  await page.click('#frame');
+
   // Final
   await page.click('[data-id="props/oak_crate.glb"] button'); await shown();
   await page.click('#final');
