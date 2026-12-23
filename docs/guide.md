@@ -136,9 +136,10 @@ Use the command with the full path and folder from the instructions you copied, 
 
 **Decide about triangles.** Every note tells the agent whether it may reduce them. Tick **Reduce triangles** when a model is too heavy. You can [replace this box with your own](#8-set-up-a-folder-for-your-project).
 
-Two things to know:
+Three things to know:
 
 - If you tick a model in the list without opening it, no angle is saved. The agent gets a picture from the usual one.
+- **Send** takes every ticked model, each with its own note. To leave one for later, untick it. Its note stays.
 - Notes you have not sent are still there when you open the app again. If you sent them too soon, **Keep the notes** brings them back after sending. It does not take back the review.
 
 ## 6. Lock the models that are done

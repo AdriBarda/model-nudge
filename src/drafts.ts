@@ -17,6 +17,11 @@ export class Drafts {
   items(ids: string[]): Item[] {
     return ids.filter(id => this.has(id)).map(id => { const { note, choices, view } = this.get(id); return { id, note, choices, view }; });
   }
-  /** Forget everything. Returns the way back. */
-  clear() { const old = this.all; this.all = {}; this.save(); return () => { this.all = old; this.save(); }; }
+  /** Forget what was sent and leave the other models alone. Returns the way back. */
+  clear(ids: string[]) {
+    const sent = Object.fromEntries(ids.map(id => [id, this.get(id)]));
+    for (const id of ids) delete this.all[id];
+    this.save();
+    return () => { Object.assign(this.all, sent); this.save(); };
+  }
 }
