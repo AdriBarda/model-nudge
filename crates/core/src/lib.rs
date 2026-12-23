@@ -1,0 +1,452 @@
+//! A project is a folder of GLB models plus what people decided about them.
+//!
+//! Everything lives in files, so the app and an agent need no network to talk:
+//!
+//! ```text
+//! asset-review.json          optional settings, written by hand
+//! .asset-review/final.json   approved models; commit it
+//! .asset-review/inbox/       reviews nobody has taken yet
+//! .asset-review/done/        reviews already taken
+//! .asset-review/pictures/    what the reviewer saw for each note
+//! .asset-review/listening    renewed while an agent waits for a review
+//! ```
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io;
+use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+pub const SETTINGS: &str = "asset-review.json";
+const STATE: &str = ".asset-review";
+const NOTE_LIMIT: usize = 4000;
+const DEPTH_LIMIT: usize = 16;
+/// A listener renews its mark this often, and counts as gone after three misses.
+const RENEW: Duration = Duration::from_secs(2);
+
+#[derive(Debug)]
+pub enum Error {
+    Io(PathBuf, io::Error),
+    Format(PathBuf, serde_json::Error),
+    Refused(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Io(p, e) => write!(f, "{}: {e}", p.display()),
+            Error::Format(p, e) => write!(f, "{} is not valid: {e}", p.display()),
+            Error::Refused(why) => f.write_str(why),
+        }
+    }
+}
+impl std::error::Error for Error {}
+pub type Result<T> = std::result::Result<T, Error>;
+
+fn refuse<T>(why: impl Into<String>) -> Result<T> {
+    Err(Error::Refused(why.into()))
+}
+
+/// A tick box shown next to every note, and what each answer tells the agent.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Choice {
+    pub id: String,
+    pub label: String,
+    pub on: String,
+    pub off: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    pub title: Option<String>,
+    /// Folder with the models, relative to the project.
+    pub models: String,
+    /// Folder names to skip while looking for models.
+    pub ignore: Vec<String>,
+    pub choices: Vec<Choice>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            title: None,
+            models: ".".into(),
+            ignore: vec!["node_modules".into(), "target".into()],
+            choices: vec![Choice {
+                id: "triangles".into(),
+                label: "Reduce triangles".into(),
+                on: "reduce them. Make the change in the note first, then keep the same silhouette with a lighter mesh and move the lost detail into the textures".into(),
+                off: "do not reduce them".into(),
+            }],
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Model {
+    /// Path from the models folder, always with forward slashes.
+    pub id: String,
+    pub title: String,
+    pub group: String,
+    pub bytes: u64,
+    /// Milliseconds since 1970.
+    pub modified: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct View {
+    pub light: String,
+    pub channel: String,
+    pub camera: [f64; 3],
+    pub target: [f64; 3],
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Item {
+    pub id: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub choices: BTreeMap<String, bool>,
+    #[serde(default)]
+    pub view: Option<View>,
+    /// Path of a picture taken from `view`.
+    #[serde(default)]
+    pub picture: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Review {
+    pub sent: u64,
+    pub items: Vec<Item>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Project {
+    root: PathBuf,
+    pub settings: Settings,
+}
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(text.trim_start_matches('\u{feff}')).map(Some).map_err(|e| Error::Format(path.into(), e)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Error::Io(path.into(), e)),
+    }
+}
+
+/// Write beside the target and swap it in, so readers never see half a file.
+fn write(path: &Path, data: &[u8]) -> Result<()> {
+    let at = |e| Error::Io(path.into(), e);
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(at)?;
+    }
+    let part = path.with_extension("part");
+    fs::write(&part, data).map_err(at)?;
+    fs::rename(&part, path).map_err(at)
+}
+
+fn write_json(path: &Path, data: &impl Serialize) -> Result<()> {
+    let mut text = serde_json::to_string_pretty(data).map_err(|e| Error::Format(path.into(), e))?;
+    text.push('\n');
+    write(path, text.as_bytes())
+}
+
+fn title_of(stem: &str) -> String {
+    let words = stem.replace(['_', '-'], " ");
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut c = words.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+
+impl Project {
+    pub fn open(folder: &Path) -> Result<Project> {
+        let root = plain(folder.canonicalize().map_err(|e| Error::Io(folder.into(), e))?);
+        if !root.is_dir() {
+            return refuse(format!("{} is not a folder", root.display()));
+        }
+        let settings: Settings = read_json(&root.join(SETTINGS))?.unwrap_or_default();
+        let inside = Path::new(&settings.models).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+        if !inside {
+            return refuse(format!("\"models\" in {SETTINGS} must be a folder inside the project"));
+        }
+        Ok(Project { root, settings })
+    }
+
+    /// The nearest folder at or above `from` that has review files, or `from` itself.
+    pub fn find(from: &Path) -> Result<Project> {
+        let home = from.ancestors().find(|p| p.join(STATE).is_dir() || p.join(SETTINGS).is_file());
+        Project::open(home.unwrap_or(from))
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn title(&self) -> String {
+        let folder = || self.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.settings.title.clone().unwrap_or_else(folder)
+    }
+
+    pub fn models_dir(&self) -> PathBuf {
+        self.root.join(&self.settings.models)
+    }
+
+    fn state(&self, name: &str) -> PathBuf {
+        self.root.join(STATE).join(name)
+    }
+
+    /// Reviews, pictures and thumbnails are personal. The list of approved models is not.
+    fn prepare(&self) -> Result<()> {
+        let ignore = self.state(".gitignore");
+        if ignore.exists() {
+            return Ok(());
+        }
+        write(&ignore, b"*\n!.gitignore\n!final.json\n")
+    }
+
+    pub fn models(&self) -> Result<Vec<Model>> {
+        let top = self.models_dir();
+        let mut found = Vec::new();
+        let mut folders = vec![(top.clone(), 0)];
+        while let Some((dir, depth)) = folders.pop() {
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                Err(e) if depth == 0 => return Err(Error::Io(dir, e)),
+                Err(_) => continue, // a folder we may not read
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let Ok(kind) = entry.file_type() else { continue };
+                if kind.is_dir() {
+                    if depth < DEPTH_LIMIT && !name.starts_with('.') && !self.settings.ignore.contains(&name) {
+                        folders.push((entry.path(), depth + 1));
+                    }
+                } else if kind.is_file() && name.to_lowercase().ends_with(".glb") {
+                    let (Ok(meta), path) = (entry.metadata(), entry.path()) else { continue };
+                    let Ok(short) = path.strip_prefix(&top) else { continue };
+                    let parts: Vec<_> = short.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+                    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+                    found.push(Model {
+                        id: parts.join("/"),
+                        title: title_of(&name[..name.len() - 4]),
+                        group: parts[..parts.len() - 1].iter().map(|p| title_of(p)).collect::<Vec<_>>().join(" / "),
+                        bytes: meta.len(),
+                        modified: modified.map_or(0, |d| d.as_millis() as u64),
+                    });
+                }
+            }
+        }
+        found.sort_by_key(|m| (m.group.to_lowercase(), m.id.to_lowercase()));
+        Ok(found)
+    }
+
+    /// The file behind an id. Ids come from the window, so they may not lead outside the models folder.
+    pub fn model_path(&self, id: &str) -> Result<PathBuf> {
+        let short = Path::new(id);
+        let plain_path = !id.is_empty() && short.components().all(|c| matches!(c, Component::Normal(_)));
+        if !plain_path || !id.to_lowercase().ends_with(".glb") {
+            return refuse(format!("\"{id}\" is not a model of this project"));
+        }
+        let top = self.models_dir().canonicalize().map_err(|e| Error::Io(self.models_dir(), e))?;
+        let path = top.join(short);
+        let real = path.canonicalize().map_err(|e| Error::Io(path.clone(), e))?;
+        if !real.starts_with(&top) || !real.is_file() {
+            return refuse(format!("\"{id}\" is not a model of this project"));
+        }
+        Ok(real)
+    }
+
+    pub fn finals(&self) -> Result<BTreeSet<String>> {
+        Ok(read_json(&self.state("final.json"))?.unwrap_or_default())
+    }
+
+    pub fn set_final(&self, id: &str, on: bool) -> Result<BTreeSet<String>> {
+        if on {
+            self.model_path(id)?;
+        }
+        let mut all = self.finals()?;
+        let changed = if on { all.insert(id.into()) } else { all.remove(id) };
+        if changed {
+            self.prepare()?;
+            write_json(&self.state("final.json"), &all)?;
+        }
+        Ok(all)
+    }
+
+    fn check(&self, items: &[Item]) -> Result<()> {
+        if items.is_empty() {
+            return refuse("There is nothing to review");
+        }
+        let finals = self.finals()?;
+        for item in items {
+            self.model_path(&item.id)?;
+            if finals.contains(&item.id) {
+                return refuse(format!("{} is final", item.id));
+            }
+            if item.note.chars().count() > NOTE_LIMIT {
+                return refuse(format!("The note on {} is longer than {NOTE_LIMIT} characters", item.id));
+            }
+            if let Some(odd) = item.choices.keys().find(|k| !self.settings.choices.iter().any(|c| &c.id == *k)) {
+                return refuse(format!("\"{odd}\" is not a choice of this project"));
+            }
+            if let Some(v) = &item.view {
+                let word = |s: &str| !s.is_empty() && s.len() < 32 && s.chars().all(|c| c.is_ascii_alphanumeric());
+                if !word(&v.light) || !word(&v.channel) || v.camera.iter().chain(&v.target).any(|n| !n.is_finite()) {
+                    return refuse(format!("The view of {} is not valid", item.id));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Leave a review for whoever takes the next one. `pictures` holds one JPEG per item, or nothing.
+    pub fn send(&self, mut items: Vec<Item>, pictures: Vec<Option<Vec<u8>>>) -> Result<Review> {
+        self.check(&items)?;
+        self.prepare()?;
+        let mut stamp = now();
+        while self.state("inbox").join(format!("{stamp}.json")).exists() || self.state("done").join(format!("{stamp}.json")).exists() {
+            stamp += 1;
+        }
+        for (i, item) in items.iter_mut().enumerate() {
+            item.picture = None;
+            let Some(Some(data)) = pictures.get(i) else { continue };
+            if !data.starts_with(&[0xff, 0xd8, 0xff]) {
+                return refuse(format!("The picture of {} is not a JPEG", item.id));
+            }
+            let path = self.state("pictures").join(format!("{stamp}-{}.jpg", i + 1));
+            write(&path, data)?;
+            item.picture = Some(path);
+        }
+        let review = Review { sent: stamp, items };
+        write_json(&self.state("inbox").join(format!("{stamp}.json")), &review)?;
+        Ok(review)
+    }
+
+    fn waiting(&self) -> Result<Vec<PathBuf>> {
+        let dir = self.state("inbox");
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(Error::Io(dir, e)),
+        };
+        let mut files: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        files.sort();
+        Ok(files)
+    }
+
+    pub fn queued(&self) -> Result<usize> {
+        Ok(self.waiting()?.len())
+    }
+
+    /// Take every waiting review, oldest first. Moving the file claims it, so two agents never get the same one.
+    pub fn take(&self) -> Result<Vec<Review>> {
+        let mut taken = Vec::new();
+        for file in self.waiting()? {
+            let Some(name) = file.file_name() else { continue };
+            let done = self.state("done").join(name);
+            fs::create_dir_all(self.state("done")).map_err(|e| Error::Io(self.state("done"), e))?;
+            if fs::rename(&file, &done).is_err() {
+                continue; // somebody else was faster
+            }
+            if let Some(review) = read_json(&done)? {
+                taken.push(review);
+            }
+        }
+        Ok(taken)
+    }
+
+    /// Wait until there is a review. The app shows that somebody is listening meanwhile.
+    pub fn wait(&self) -> Result<Vec<Review>> {
+        self.prepare()?;
+        let mark = Mark(self.state("listening"));
+        let mut renewed: Option<std::time::Instant> = None;
+        loop {
+            let taken = self.take()?;
+            if !taken.is_empty() {
+                return Ok(taken);
+            }
+            if renewed.is_none_or(|t| t.elapsed() >= RENEW) {
+                let _ = fs::write(&mark.0, now().to_string()); // the app may be reading it this instant
+                renewed = Some(std::time::Instant::now());
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    }
+
+    pub fn listening(&self) -> bool {
+        let last = fs::read_to_string(self.state("listening")).ok().and_then(|t| t.trim().parse::<u64>().ok());
+        last.is_some_and(|t| now().saturating_sub(t) < RENEW.as_millis() as u64 * 3)
+    }
+
+    /// The review as an agent reads it.
+    pub fn text(&self, items: &[Item]) -> String {
+        let many = if items.len() == 1 { "item" } else { "items" };
+        let mut out = format!("Asset review, {} {many}. Look at each picture, then change the model as its note asks.\n", items.len());
+        for (i, item) in items.iter().enumerate() {
+            let stem = item.id.rsplit('/').next().unwrap_or(&item.id);
+            let note = item.note.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n         ");
+            let note = if note.is_empty() { "none, look it over and propose improvements" } else { &note };
+            out += &format!("\n{}. {}\n   file: {}\n   note: {note}\n", i + 1, title_of(stem.get(..stem.len().saturating_sub(4)).unwrap_or(stem)), self.models_dir().join(&item.id).components().collect::<PathBuf>().display());
+            for c in &self.settings.choices {
+                let answer = if item.choices.get(&c.id).copied().unwrap_or(false) { &c.on } else { &c.off };
+                out += &format!("   {}: {answer}\n", c.id);
+            }
+            if let Some(p) = &item.picture {
+                out += &format!("   picture: {}\n", p.display());
+            }
+            if let Some(v) = &item.view {
+                let list = |a: &[f64; 3]| a.iter().map(|n| format!("{n:.3}")).collect::<Vec<_>>().join(", ");
+                out += &format!("   view: camera at ({}) looking at ({}), glTF axes, {} light, {} channel\n", list(&v.camera), list(&v.target), v.light, v.channel);
+            }
+        }
+        out
+    }
+
+    /// Thumbnails are kept until the model changes.
+    fn thumb(&self, model: &Model) -> PathBuf {
+        let mut h: u64 = 0xcbf29ce484222325; // FNV-1a: stable between versions, unlike the standard hasher
+        for b in format!("{}|{}|{}", model.id, model.modified, model.bytes).bytes() {
+            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+        self.state("thumbs").join(format!("{h:016x}.jpg"))
+    }
+
+    pub fn read_thumb(&self, model: &Model) -> Option<Vec<u8>> {
+        fs::read(self.thumb(model)).ok()
+    }
+
+    pub fn write_thumb(&self, model: &Model, data: &[u8]) -> Result<()> {
+        if !data.starts_with(&[0xff, 0xd8, 0xff]) {
+            return refuse("The thumbnail is not a JPEG");
+        }
+        self.prepare()?;
+        write(&self.thumb(model), data)
+    }
+}
+
+/// Removes the listening mark however the wait ends.
+struct Mark(PathBuf);
+impl Drop for Mark {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Windows answers with \\?\C:\…, which few tools accept.
+fn plain(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => path,
+    }
+}
+
+#[cfg(test)]
+mod tests;
