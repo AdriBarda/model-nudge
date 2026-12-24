@@ -58,6 +58,9 @@ bpy.ops.export_scene.gltf(filepath=place('vrm', 'crate.glb'), export_format='GLB
 # The picture of the FBX is where a texture often is: in a folder next to that of the models.
 (HERE/'fbx').mkdir()
 bpy.ops.export_scene.fbx(filepath=place('fbx/models', 'crate.fbx'), path_mode='STRIP')
+# Blender still writes the folder of this computer in it. Another of the same length goes in its place.
+fbx, folder = HERE/'fbx/models/crate.fbx', str(HERE).encode()
+fbx.write_bytes(fbx.read_bytes().replace(folder, b'C:\\models'.ljust(len(folder), b'_')[:len(folder)]))
 (HERE/'fbx/Textures').mkdir()
 shutil.copy(source/'crate_color.png', HERE/'fbx/Textures/crate_color.png')
 bpy.ops.wm.obj_export(filepath=place('obj', 'crate.obj'), path_mode='COPY')
