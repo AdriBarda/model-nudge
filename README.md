@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src-tauri/icons/128x128@2x.png" width="112" alt="A cube with a circle drawn around it">
+<img src="src-tauri/icons/128x128@2x.png" width="112" alt="A cube whose two faces form the letter M, with its orange lid nudged to one side">
 
 # Model Nudge
 

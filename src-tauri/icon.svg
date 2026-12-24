@@ -1,7 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="#111d20"/>
-  <path d="M512 306 694 411v202L512 718 330 613V411Z" fill="#8fa3a8"/>
-  <path d="M512 306 694 411 512 516 330 411Z" fill="#f1f7f9"/>
-  <path d="M512 516 694 411v202L512 718Z" fill="#54676c"/>
-  <path d="M742 262C640 176 420 158 288 268 152 382 160 640 292 756c140 122 390 112 500-22 104-128 92-356-28-470-34-32-74-54-118-68" fill="none" stroke="#fbb636" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <radialGradient id="tile" cx=".5" cy=".1" r="1"><stop offset="0" stop-color="#26505b"/><stop offset="1" stop-color="#0a1316"/></radialGradient>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="175" y1="426" x2="480" y2="848"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe2e6"/></linearGradient>
+    <linearGradient id="right" gradientUnits="userSpaceOnUse" x1="785" y1="426" x2="480" y2="813"><stop offset="0" stop-color="#86aeb7"/><stop offset="1" stop-color="#46676f"/></linearGradient>
+    <linearGradient id="under-left" gradientUnits="userSpaceOnUse" x1="328" y1="514" x2="276" y2="604"><stop offset="0" stop-color="#0b1a1e" stop-opacity="0.42"/><stop offset="1" stop-color="#0b1a1e" stop-opacity="0"/></linearGradient>
+    <linearGradient id="under-right" gradientUnits="userSpaceOnUse" x1="632" y1="514" x2="684" y2="604"><stop offset="0" stop-color="#0b1a1e" stop-opacity="0.42"/><stop offset="1" stop-color="#0b1a1e" stop-opacity="0"/></linearGradient>
+    <linearGradient id="lid" gradientUnits="userSpaceOnUse" x1="361" y1="161" x2="727" y2="513"><stop offset="0" stop-color="#ffdf98"/><stop offset="1" stop-color="#ffa826"/></linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="224" fill="url(#tile)"/>
+  <rect x="37" y="37" width="950" height="950" rx="219" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="10"/>
+  <path d="M175 426L480 602L480 792L297 686L297 855L175 785Z" fill="url(#left)"/>
+  <path d="M785 426L480 602L480 792L663 686L663 855L785 785Z" fill="url(#right)"/>
+  <path d="M175 426L480 602L480 792L297 686L297 855L175 785Z" fill="url(#under-left)"/>
+  <path d="M785 426L480 602L480 792L663 686L663 855L785 785Z" fill="url(#under-right)"/>
+  <path d="M239 337L544 513L544 561L239 385Z" fill="#ec8f14"/>
+  <path d="M849 337L544 513L544 561L849 385Z" fill="#b86206"/>
+  <path d="M544 161L849 337L544 513L239 337Z" fill="url(#lid)"/>
 </svg>
