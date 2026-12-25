@@ -161,6 +161,8 @@ Three things to know:
 
 When you are happy with a model, press **Mark as final**. It gets a padlock and stays out of reviews, and the instructions tell your agent not to touch it. To work on it again, press **Allow changes again**.
 
+**Several at once.** Hold <kbd>Ctrl</kbd> and click models in the list to choose them one by one, or hold <kbd>Shift</kbd> to choose all up to the one you click. <kbd>Ctrl</kbd> <kbd>A</kbd> takes the whole list, or what your search found. The button then says how many it will mark, such as **Mark 5 models as final**. <kbd>Esc</kbd> ends the choice.
+
 This is an agreement with the agent, not a lock on the file. Keep your models in Git, so that you can go back if something changes by mistake.
 
 ## 7. See the models as in your game
