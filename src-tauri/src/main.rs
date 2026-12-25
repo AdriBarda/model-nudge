@@ -245,9 +245,9 @@ fn write_thumb(desk: State<Desk>, id: String, image: String) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-fn set_final(desk: State<Desk>, id: String, on: bool) -> Answer<Status> {
+fn set_final(desk: State<Desk>, ids: Vec<String>, on: bool) -> Answer<Status> {
     let p = desk.project()?;
-    p.set_final(&id, on).map_err(say)?;
+    p.set_final(ids.iter().map(String::as_str), on).map_err(say)?;
     status_of(&p)
 }
 

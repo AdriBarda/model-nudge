@@ -393,15 +393,23 @@ impl Project {
         Ok(read_json(&self.state("final.json"))?.unwrap_or_default())
     }
 
-    pub fn set_final(&self, id: &str, on: bool) -> Result<BTreeSet<String>> {
+    /// All of these models or, when one of them is not in the project, none.
+    pub fn set_final<'a>(&self, ids: impl IntoIterator<Item = &'a str> + Clone, on: bool) -> Result<BTreeSet<String>> {
         if on {
-            self.model_path(id)?;
-            self.forget_before(id); // nothing is left to compare
-            self.see(id)?;
+            for id in ids.clone() {
+                self.model_path(id)?;
+            }
+            for id in ids.clone() {
+                self.forget_before(id); // nothing is left to compare
+                self.see(id)?;
+            }
         }
         let mut all = self.finals()?;
-        let changed = if on { all.insert(id.into()) } else { all.remove(id) };
-        if changed {
+        let count = all.len();
+        for id in ids {
+            if on { all.insert(id.into()) } else { all.remove(id) };
+        }
+        if all.len() != count {
             self.prepare()?;
             write_json(&self.state("final.json"), &all)?;
         }
