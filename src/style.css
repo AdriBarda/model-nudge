@@ -4,7 +4,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
-  display: grid; grid-template: minmax(0, 1fr) / 264px minmax(0, 1fr) 304px;
+  display: grid; grid-template: minmax(0, 1fr) / 280px minmax(0, 1fr) 304px;
   background: var(--ground); color: var(--text);
   font: 450 14px/1.45 var(--font); font-variant-numeric: tabular-nums; overflow: hidden;
   -webkit-font-smoothing: antialiased; user-select: none;
@@ -49,6 +49,8 @@ input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; marg
 /* Models */
 #shelf { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 12px 12px 12px; }
 #shelf header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 8px; }
+#find { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+#find button { display: grid; place-items: center; width: 36px; padding: 0; }
 #list { flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
 #list h3 { margin: 8px 0 4px; font-size: 12px; font-weight: 450; }
 #list h3:first-child { margin-top: 0; }
@@ -59,11 +61,11 @@ input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; marg
 #list h3 span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #list h3 small { font-size: 12px; color: var(--faint); }
 #list > p { padding: 12px 8px; color: var(--muted); }
-.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: var(--round); transition: background var(--quick); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; border-radius: var(--round); transition: background var(--quick); }
 .row + .row { margin-top: 2px; }
 .row:hover { background: var(--raised); }
 .row.now, .row.also { background: var(--chosen); }
-.row > button { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
+.row > button:first-child { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-auto-flow: column; align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
 .pic { display: block; width: 44px; height: 44px; border-radius: 6px; background: var(--tile); object-fit: cover; }
 .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row small { font-size: 12px; color: var(--muted); }
@@ -89,8 +91,13 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 2px
 #ready { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 #ready::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .lock { display: block; flex: none; width: 16px; height: 16px; background: var(--good); mask: var(--lock) center / contain no-repeat; }
-.row > .lock { margin: 0 11px; }
-.row label { display: grid; place-items: center; width: 38px; height: 44px; cursor: pointer; }
+.row > .lock { margin: 0 9px; }
+.row label { display: grid; place-items: center; width: 34px; height: 44px; cursor: pointer; }
+.heart { display: block; width: 16px; height: 16px; background: currentColor; mask: var(--heart-off) center / contain no-repeat; }
+.heart.on { mask-image: var(--heart); }
+.row > .like { display: grid; place-items: center; width: 30px; height: 44px; padding: 0; background: none; color: var(--faint); }
+.row > .like:hover { color: var(--text); }
+.row > .like[aria-checked=true] { color: var(--love); }
 
 /* 3D view */
 main { position: relative; min-width: 0; min-height: 0; margin: 8px 0; border-radius: 12px; overflow: hidden; background: var(--view); }

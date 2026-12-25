@@ -29,6 +29,7 @@ let onScreen: Model | null = null;   // the model whose picture has arrived
 let latest: Facts | null = null, earlier: Facts | null = null;   // of the model on screen, and of the version it is compared with
 const key = (m: Model) => `${m.id}|${m.modified}|${m.bytes}`;
 const isFinal = (id: string) => folder?.finals.includes(id) ?? false;
+const isFavourite = (id: string) => folder?.favourites.includes(id) ?? false;
 const ready = () => folder ? drafts.items(folder.models.map(m => m.id).filter(id => !isFinal(id))) : [];
 
 const thumbs = new Thumbs((id, url) => {
@@ -38,9 +39,11 @@ const thumbs = new Thumbs((id, url) => {
 
 // ---- list
 
+let liked = false;   // whether the list only shows favourites
+
 function drawList() {
   const list = $('list'), words = search.value.toLowerCase().split(/\s+/).filter(Boolean), at = list.scrollTop;
-  const shown = (folder?.models ?? []).filter(m => words.every(w => `${m.id} ${m.title}`.toLowerCase().includes(w)));
+  const shown = (folder?.models ?? []).filter(m => (!liked || isFavourite(m.id)) && words.every(w => `${m.id} ${m.title}`.toLowerCase().includes(w)));
   list.replaceChildren();
   const groups = new Map<string, Model[]>(), closed = words.length ? new Set<string>() : folded();   // a search looks inside closed groups
   for (const m of shown) groups.set(m.group, [...groups.get(m.group) ?? [], m]);
@@ -49,7 +52,7 @@ function drawList() {
     if (title) list.append(make('h3', {}, make('button', { ariaExpanded: String(open), onclick: () => fold(name) }, make('span', {}, title), make('small', {}, String(models.length)))));
     if (open) list.append(...models.map(drawRow));
   }
-  if (!shown.length) list.append(make('p', {}, folder?.models.length ? 'Nothing matches.' : 'There are no models in this folder yet. They appear here as soon as they are saved.'));
+  if (!shown.length) list.append(make('p', {}, folder?.models.length ? liked && !words.length ? 'There are no favourites yet. Click the heart of a model to add it.' : 'Nothing matches.' : 'There are no models in this folder yet. They appear here as soon as they are saved.'));
   list.scrollTop = at;
   markRow();
   markReady();
@@ -81,7 +84,7 @@ function click(m: Model, e: MouseEvent) {
 function drawRow(m: Model) {
   const url = pictures.get(m.id), fixed = isFinal(m.id);
   const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
-  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: e => click(m, e) }, pic, make('span', {}, m.title, make('em')), ...(mixed() ? [make('small', {}, m.format)] : [])));
+  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: e => click(m, e) }, pic, make('span', {}, m.title, make('em')), ...(mixed() ? [make('small', {}, m.format)] : [])), drawHeart(m));
   row.dataset.id = m.id;
   if (!fixed) {
     const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
@@ -90,6 +93,22 @@ function drawRow(m: Model) {
   }
   else row.append(make('i', { className: 'lock', role: 'img', title: 'Final', ariaLabel: 'Final' }));
   return row;
+}
+
+function drawHeart(m: Model) {
+  const on = isFavourite(m.id);
+  const like = async () => {
+    await favour([m]);
+    $('list').querySelector<HTMLElement>(`[data-id="${CSS.escape(m.id)}"] .like`)?.focus();   // the list was drawn again
+  };
+  return make('button', { className: 'like', role: 'checkbox', ariaChecked: String(on), ariaLabel: `Favourite ${m.title}`, title: `${on ? 'Remove from' : 'Add to'} favourites. H does it for all chosen models`, onclick: like }, make('i', { className: on ? 'heart on' : 'heart' }));
+}
+
+/** Make these models favourites or, when all of them are, stop it. */
+async function favour(models: Model[]) {
+  const ids = models.map(m => m.id);
+  if (!ids.length) return;
+  try { drawStatus(await desk.favourite(ids, !ids.every(isFavourite))); } catch (e) { say(why(e)); }
 }
 
 /** The list only names the formats when there are several. */
@@ -378,8 +397,8 @@ function drawSend() {
 
 function drawStatus(s: Status) {
   if (!folder) return;
-  const { finals, ready, work, listening, queued } = s, changed = finals.join('\n') !== folder.finals.join('\n');
-  Object.assign(folder, { finals, ready, work, listening, queued });
+  const { finals, favourites, ready, work, listening, queued } = s, marks = (x: Status) => JSON.stringify([x.finals, x.favourites]), changed = marks(s) !== marks(folder);
+  Object.assign(folder, { finals, favourites, ready, work, listening, queued });
   const waiting = s.queued ? ` ${s.queued} ${s.queued === 1 ? 'review is' : 'reviews are'} waiting.` : '';
   const busy = !!work.queue.length && !lost();
   $('agent').classList.toggle('on', s.listening || busy);
@@ -497,7 +516,7 @@ function enter(f: Folder) {
   document.body.classList.remove('empty');
   $('project').textContent = f.title;
   $('project').title = f.root;
-  if (other) { drafts = new Drafts(f.root); pictures.clear(); others.clear(); current = onScreen = null; search.value = ''; say(''); }
+  if (other) { drafts = new Drafts(f.root); pictures.clear(); others.clear(); current = onScreen = null; search.value = ''; press('liked', liked = false); say(''); }
   drawList();
   drawStatus(f);
   if (other) void lay(floor()?.id ?? null);
@@ -702,17 +721,21 @@ button('invite').onclick = async () => {
 };
 button('open').onclick = button('start').onclick = () => void ask(desk.choose);
 search.oninput = drawList;
+button('liked').onclick = () => { press('liked', liked = !liked); drawList(); };
 
 addEventListener('keydown', e => {
   if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select, fieldset') || e.altKey) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); choose(listed()); }
   if (e.ctrlKey || e.metaKey) return;
   if (e.key === 'f') view.frame();
+  if (e.key === 'h' && !e.repeat) void favour(chosen());
   if (e.key === 'Escape' && current) choose([current]);
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault();
-  const rows = [...$('list').querySelectorAll<HTMLElement>('.row')], at = rows.findIndex(r => r.dataset.id === current?.id);
-  const m = folder?.models.find(x => x.id === rows[at + (e.key === 'ArrowDown' ? 1 : -1)]?.dataset.id);
+  // From a model that the list does not show, such as one that is no favourite any more, go to those that would be around it.
+  const all = folder?.models ?? [], here = all.findIndex(m => m.id === current?.id), rows = listed(), at = rows.findIndex(m => m.id === current?.id);
+  const after = at < 0 ? rows.findIndex(m => all.indexOf(m) > here) : at + 1, before = at < 0 ? (after < 0 ? rows.length : after) - 1 : at - 1;
+  const m = rows[e.key === 'ArrowDown' ? after : before];
   if (m) visit(m);
 });
 
