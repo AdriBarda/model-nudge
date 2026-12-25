@@ -146,11 +146,26 @@ await finish(async () => {
   ok('a deleted model leaves the others chosen', await until(async () => (await rows()).length === 3 && await onStage() === 'props/oak_crate.glb') && await lit() === 'oak_crate.glb', [await onStage(), await lit()]);
   await page.click(lampRow); await shown(); ok('a plain click chooses one again', await lit() === 'desk_lamp.glb', await lit());
 
+  // Favourites
+  const hearts = () => page.$$eval('.row .like[aria-checked=true]', all => all.map(s => s.closest('.row').dataset.id.replace(/.*\//, '')).join()), heart = id => `[data-id="${id}"] .like`, crateHeart = heart('props/oak_crate.glb'), pair = 'three_legged_stool.glb,oak_crate.glb';
+  await page.click(lampRow); await shown(); await page.click(crateHeart);
+  ok('a click on the heart makes a favourite', await until(async () => await hearts() === 'oak_crate.glb'), await hearts()); ok('and goes nowhere', await onStage() === 'furniture/desk_lamp.glb' && await lit() === 'desk_lamp.glb', await onStage());
+  ok('titles fit next to it', await page.$$eval('.row button:first-child > span', all => all.every(s => s.scrollWidth <= s.clientWidth)));
+  await page.click(crateHeart); ok('another one takes it back', await until(async () => await hearts() === '')); await page.keyboard.press('Space'); ok('the keyboard can go on from there', await until(async () => await hearts() === 'oak_crate.glb'));
+  await held('Control', () => page.click(stoolRow)); await page.keyboard.press('h'); ok('a key does it for all chosen models', await until(async () => await hearts() === `desk_lamp.glb,${pair}`), await hearts());
+  await page.click(heart('furniture/desk_lamp.glb')); ok('a click only for its own', await until(async () => await hearts() === pair), await hearts());
+  await page.type('#search', 'h'); await sleep(300); await page.keyboard.press('Backspace'); ok('the key does nothing while you type', await hearts() === pair, await hearts()); await look('4-hearts');
+  await page.click('#liked'); ok('the list can show nothing else', (await rows()).join() === 'furniture/three_legged_stool.glb,props/oak_crate.glb', await rows()); await sleep(200); await look('4-favourites');
+  await page.focus('#liked'); await page.keyboard.press('ArrowDown'); ok('the arrows go on from a model it does not show', await until(async () => await onStage() === 'furniture/three_legged_stool.glb'), await onStage());
+  await held('Control', () => page.keyboard.press('a')); ok('all of them can be chosen', await finalText() === 'Mark 2 models as final', await finalText());
+  await page.keyboard.press('h'); ok('it explains itself when there are none', await until(async () => /no favourites yet/.test(await text('#list'))), await text('#list'));
+  await page.click('#liked'); ok('and gives the others back', (await rows()).length === 3);
+
   // Final
-  await page.click('[data-id="props/oak_crate.glb"] button'); await shown();
+  await page.click('[data-id="props/oak_crate.glb"] button'); await shown(); await page.keyboard.press('h'); await until(async () => await hearts() === 'oak_crate.glb');
   await page.click('#final');
   ok('a final model is locked', await until(async () => await page.$eval('#write', e => e.hidden) && !(await page.$('[data-id="props/oak_crate.glb"] input'))));
-  ok('with a padlock in the list', !!(await page.$('[data-id="props/oak_crate.glb"] .lock')));
+  ok('with a padlock in the list', !!(await page.$('[data-id="props/oak_crate.glb"] .lock'))); ok('and can be a favourite too', await hearts() === 'oak_crate.glb'); await look('4-final');
   ok('and written down', JSON.parse(await readFile(join(work, '.model-nudge/final.json'), 'utf8'))[0] === 'props/oak_crate.glb');
   ok('the command lists it', (await run('final', work)).text === 'props/oak_crate.glb\n');
 
@@ -286,7 +301,7 @@ await finish(async () => {
 
   // Next start
   page = await open(); ({ text, look } = helpers(page));
-  await page.waitForSelector('.row'); ok('remembers the folder', await text('#project') === 'Shop models'); ok('and what is final', !!(await page.$('[data-id="props/oak_crate.glb"] .lock')));
+  await page.waitForSelector('.row'); ok('remembers the folder', await text('#project') === 'Shop models'); ok('and what is final', !!(await page.$('[data-id="props/oak_crate.glb"] .lock'))); ok('and the favourites', !!(await page.$('[data-id="props/oak_crate.glb"] .like[aria-checked=true]')));
   await close();
   await rm(work, { recursive: true }); page = await open(); ({ look } = helpers(page));
   ok('welcomes when the folder is gone', await until(async () => page.$eval('body', b => b.className === 'empty')));

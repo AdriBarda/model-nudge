@@ -129,6 +129,10 @@ Use the command with the full path and folder from the instructions you copied, 
 - **Scale** puts a figure 1.8 m tall next to the model.
 - **Compare** shows the version you sent on the left and the new one on the right, with a line to drag between them. The facts show both numbers. You only see this button if the model has changed since you sent it, and [not with every format](reference.md#compare-before-and-after).
 
+### Favourites
+
+Click the heart next to a model to find it again later, and the heart next to the search to see only your favourites. With <kbd>↓</kbd> and <kbd>H</kbd> you get through a long list without the mouse. They are just for you: your agent does not hear of them, and Git ignores them.
+
 ### Go back to the version before
 
 If a change made the model worse, press **Go back to the version before**, below the note. Three things happen:
