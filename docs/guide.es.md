@@ -161,6 +161,8 @@ Tres cosas que conviene saber:
 
 Cuando un modelo te convenza, pulsa **Mark as final**. Le sale un candado, queda fuera de las reviews, y las instrucciones le dicen a tu agente que no lo toque. Para volver a trabajar en él, pulsa **Allow changes again**.
 
+**Varios a la vez.** Mantén pulsada <kbd>Ctrl</kbd> y haz clic en los modelos de la lista para elegirlos uno a uno, o mantén <kbd>Shift</kbd> para elegir todos hasta el que pulses. <kbd>Ctrl</kbd> <kbd>A</kbd> elige la lista entera, o lo que haya encontrado tu búsqueda. El botón dice entonces cuántos va a marcar, por ejemplo **Mark 5 models as final**. Con <kbd>Esc</kbd> vuelves a quedarte con uno.
+
 Es un acuerdo con el agente, no un bloqueo del archivo. Guarda tus modelos en Git para poder volver atrás si algo cambia por error.
 
 ## 7. Mira los modelos como en tu juego

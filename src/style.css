@@ -62,7 +62,7 @@ input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; marg
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: var(--round); transition: background var(--quick); }
 .row + .row { margin-top: 2px; }
 .row:hover { background: var(--raised); }
-.row.now { background: var(--chosen); }
+.row.now, .row.also { background: var(--chosen); }
 .row > button { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
 .pic { display: block; width: 44px; height: 44px; border-radius: 6px; background: var(--tile); object-fit: cover; }
 .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

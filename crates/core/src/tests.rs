@@ -79,14 +79,29 @@ fn final_models_are_locked_and_kept() {
     let f = Folder::new();
     f.put("a.glb", "").put("b.glb", "");
     let p = f.open();
-    p.set_final("b.glb", true).unwrap();
-    p.set_final("a.glb", true).unwrap();
-    assert!(p.set_final("nope.glb", true).is_err());
+    p.set_final(["b.glb"], true).unwrap();
+    p.set_final(["a.glb"], true).unwrap();
+    assert!(p.set_final(["nope.glb"], true).is_err());
     assert_eq!(fs::read_to_string(f.0.join(".model-nudge/final.json")).unwrap(), "[\n  \"a.glb\",\n  \"b.glb\"\n]\n");
     assert!(p.send(vec![item("a.glb", "x")], vec![]).unwrap_err().to_string().contains("is final"));
-    p.set_final("a.glb", false).unwrap();
+    p.set_final(["a.glb"], false).unwrap();
     assert!(p.send(vec![item("a.glb", "x")], vec![]).is_ok());
     assert!(fs::read_to_string(f.0.join(".model-nudge/.gitignore")).unwrap().contains("!final.json"));
+}
+
+#[test]
+fn several_models_become_final_together() {
+    let f = Folder::new();
+    f.put("a.glb", "").put("b.glb", "").put("c.glb", "");
+    let p = f.open();
+    let finals = |p: &Project| p.finals().unwrap().into_iter().collect::<Vec<_>>();
+    p.set_final(["c.glb"], true).unwrap();
+    assert!(p.set_final(["a.glb", "nope.glb"], true).is_err());
+    assert_eq!(finals(&p), ["c.glb"], "all or none");
+    p.set_final(["b.glb", "a.glb", "c.glb"], true).unwrap();
+    assert_eq!(finals(&p), ["a.glb", "b.glb", "c.glb"]);
+    p.set_final(["a.glb", "c.glb"], false).unwrap();
+    assert_eq!(finals(&p), ["b.glb"]);
 }
 
 #[test]
@@ -198,7 +213,7 @@ fn the_version_that_was_sent_can_be_compared() {
     }
     assert_eq!((changed(), inside(&f, "before")), (vec!["sub/b.glb".to_string()], 2));
     assert_eq!(p.read_before("a.glb").unwrap(), b"newer");
-    p.set_final("sub/b.glb", true).unwrap();
+    p.set_final(["sub/b.glb"], true).unwrap();
     assert_eq!((changed().len(), inside(&f, "before")), (0, 1));
 }
 
@@ -224,7 +239,7 @@ fn a_finished_model_is_ready_until_somebody_looks() {
     assert!(p.finish("b/c.glb").unwrap() && p.finish("d.glb").unwrap(), "a model that was never sent can be ready too");
     assert_eq!(p.ready(), ["a.glb", "b/c.glb", "d.glb"]);
     p.see("a.glb").unwrap();
-    p.set_final("d.glb", true).unwrap();
+    p.set_final(["d.glb"], true).unwrap();
     assert_eq!(p.ready(), ["b/c.glb"]);
     assert!(p.finish("d.glb").is_err() && p.finish("missing.glb").is_err() && p.see("../a.glb").is_err());
 
@@ -247,8 +262,8 @@ fn an_agent_that_waits_again_has_finished() {
     p.finish_rest().unwrap();
     assert_eq!(p.ready(), ["a.glb", "c.glb", "d.gltf"], "b has not changed");
     p.see("a.glb").unwrap();
-    p.set_final("c.glb", true).unwrap();
-    p.set_final("c.glb", false).unwrap();
+    p.set_final(["c.glb"], true).unwrap();
+    p.set_final(["c.glb"], false).unwrap();
     p.finish_rest().unwrap();
     assert_eq!(p.ready(), ["d.gltf"], "nobody is told twice");
 
@@ -296,7 +311,7 @@ fn the_work_of_an_agent_can_be_followed() {
     assert_eq!((w.queue, w.on, w.done), (ids(&["c.glb", "b.glb", "d.glb"]), None, 1), "nobody knows yet what comes next");
     assert!(w.quiet < 5000);
     p.see("a.glb").unwrap();
-    p.set_final("d.glb", true).unwrap();
+    p.set_final(["d.glb"], true).unwrap();
     assert_eq!((p.work().unwrap().done, p.work().unwrap().total), (2, 4), "looked at and approved ones are finished too");
 
     // One goes out again while the agent works, another is deleted
@@ -324,7 +339,7 @@ fn folders_keep_the_names_they_had_before() {
     old.put("a.glb", "1").put("asset-review.json", r#"{ "title": "Old", "formats": ["glb"] }"#).put(".asset-review/final.json", r#"["a.glb"]"#);
     let p = old.open();
     assert_eq!((p.title().as_str(), p.finals().unwrap().len()), ("Old", 1));
-    p.set_final("a.glb", false).unwrap();
+    p.set_final(["a.glb"], false).unwrap();
     p.send(vec![item("a.glb", "x")], vec![]).unwrap();
     assert_eq!(fs::read_dir(old.0.join(".asset-review/inbox")).unwrap().count(), 1, "where an agent with the old command looks");
     assert!(!old.0.join(".model-nudge").exists());
@@ -440,7 +455,7 @@ fn the_user_can_go_back_to_the_version_that_was_sent() {
     assert_eq!((p.read_before("a.glb").unwrap(), copy().unwrap().undone), (b"good".to_vec(), false));
 
     assert!(p.swap_before("b.gltf").is_err() && p.swap_before("../a.glb").is_err());
-    p.set_final("a.glb", true).unwrap();
+    p.set_final(["a.glb"], true).unwrap();
     assert!(p.swap_before("a.glb").unwrap_err().to_string().contains("final"));
     assert_eq!(fs::read(f.0.join("a.glb")).unwrap(), b"new");
 }
