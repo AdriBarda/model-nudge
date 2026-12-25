@@ -40,6 +40,8 @@ The app saves the angle, the light and the channel when a model joins the review
 
 **Mark as final** keeps a model out of reviews until you press **Allow changes again**. The instructions for the agent tell it to leave final models alone, but the app does not protect the files.
 
+To mark several models at once, choose them in the list with <kbd>Ctrl</kbd> or <kbd>Shift</kbd> and press the same button, which says how many there are. The chosen models are highlighted, and the one on screen is always one of them. This has nothing to do with the ticks: those are for the review.
+
 | Control | Result |
 | --- | --- |
 | Drag | Turns around the model |
@@ -47,6 +49,10 @@ The app saves the angle, the light and the channel when a model joins the review
 | Wheel or pinch | Zooms |
 | <kbd>F</kbd> or **Frame** | Shows the whole model |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Goes to the previous or next model |
+| <kbd>Ctrl</kbd> and a click in the list | Chooses one more model, or leaves it out again. On a Mac, <kbd>⌘</kbd> |
+| <kbd>Shift</kbd> and a click in the list | Chooses all models from the one on screen to that one |
+| <kbd>Ctrl</kbd> <kbd>A</kbd> | Chooses all models in the list, except those in closed groups. After a search, the ones it found |
+| <kbd>Esc</kbd> | Goes back to the one on screen |
 | **Light** | Changes what lights the model, or shows it [as in your game](#make-it-look-like-your-game) |
 | **Channel** | Shows one texture on its own, or the wireframe |
 | **Floor** | Shows a grid, or [your own ground](#ground) |

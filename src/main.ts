@@ -55,10 +55,33 @@ function drawList() {
   markReady();
 }
 
+/** The models chosen in the list along with the one on screen, which always is one of them. */
+const others = new Set<string>();
+const chosen = () => (folder?.models ?? []).filter(m => m.id === current?.id || others.has(m.id));
+
+function choose(models: Model[]) {
+  if (!models.length) return;
+  const stays = models.some(m => m.id === current?.id), now = stays ? current! : models[0];
+  others.clear();
+  for (const m of models) if (m.id !== now.id) others.add(m.id);
+  if (stays) { markRow(); drawPanel(); } else void show(now);
+}
+
+/** The models that the list shows now, without those in closed groups. */
+const listed = () => [...$('list').querySelectorAll<HTMLElement>('.row')].flatMap(r => folder?.models.find(m => m.id === r.dataset.id) ?? []);
+
+/** A click goes to a model. With Ctrl it adds the model to the chosen ones or takes it out, and with Shift it chooses all from the one on screen to this one. */
+function click(m: Model, e: MouseEvent) {
+  const rows = listed(), from = rows.findIndex(x => x.id === current?.id), to = rows.indexOf(m);
+  if (e.shiftKey && from >= 0) choose(rows.slice(Math.min(from, to), Math.max(from, to) + 1));
+  else if (e.shiftKey || e.ctrlKey || e.metaKey) { const now = chosen(); choose(now.includes(m) ? now.filter(x => x !== m) : [...now, m]); }
+  else visit(m);
+}
+
 function drawRow(m: Model) {
   const url = pictures.get(m.id), fixed = isFinal(m.id);
   const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
-  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: () => visit(m) }, pic, make('span', {}, m.title, make('em')), ...(mixed() ? [make('small', {}, m.format)] : [])));
+  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: e => click(m, e) }, pic, make('span', {}, m.title, make('em')), ...(mixed() ? [make('small', {}, m.format)] : [])));
   row.dataset.id = m.id;
   if (!fixed) {
     const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
@@ -90,6 +113,8 @@ function markRow(follow = false) {
   for (const row of $('list').querySelectorAll<HTMLElement>('.row')) {
     const now = row.dataset.id === current?.id;
     row.classList.toggle('now', now);
+    row.classList.toggle('also', others.has(row.dataset.id!));
+    if (now || others.has(row.dataset.id!)) row.firstElementChild?.setAttribute('aria-description', 'Selected'); else row.firstElementChild?.removeAttribute('aria-description');
     if (now) row.firstElementChild?.setAttribute('aria-current', 'true'); else row.firstElementChild?.removeAttribute('aria-current');
     if (now && follow) row.scrollIntoView({ block: 'nearest' });
   }
@@ -158,7 +183,7 @@ function see(m: Model | null) {
 }
 
 /** The user picks a model. */
-function visit(m: Model) { see(m); void show(m); }
+function visit(m: Model) { others.clear(); see(m); void show(m); }
 
 button('work').onclick = () => {
   const { on, queue } = folder!.work, m = folder!.models.find(m => m.id === (on ?? queue[0]));
@@ -324,11 +349,11 @@ function pick(m: Model, on: boolean) {
 }
 
 function drawPanel() {
-  const fixed = !!current && isFinal(current.id), draft = drafts.get(current?.id ?? '');
+  const fixed = !!current && isFinal(current.id), draft = drafts.get(current?.id ?? ''), all = chosen(), done = all.every(m => isFinal(m.id));
   $('write').hidden = !current || fixed;
   button('final').hidden = !current;
   $('locked').hidden = !fixed;
-  button('final').textContent = fixed ? 'Allow changes again' : 'Mark as final';
+  button('final').textContent = all.length > 1 ? done ? `Allow changes to ${all.length} models again` : `Mark ${all.length} models as final` : done ? 'Allow changes again' : 'Mark as final';
   if (note.value !== draft.note) note.value = draft.note;
   $('choices').replaceChildren(...(folder?.choices ?? []).map(c => {
     const box = make('input', { type: 'checkbox', checked: draft.choices[c.id] ?? false });
@@ -472,13 +497,13 @@ function enter(f: Folder) {
   document.body.classList.remove('empty');
   $('project').textContent = f.title;
   $('project').title = f.root;
-  if (other) { drafts = new Drafts(f.root); pictures.clear(); current = onScreen = null; search.value = ''; say(''); }
+  if (other) { drafts = new Drafts(f.root); pictures.clear(); others.clear(); current = onScreen = null; search.value = ''; say(''); }
   drawList();
   drawStatus(f);
   if (other) void lay(floor()?.id ?? null);
   if (fresh) void dress(); else { drawFloor(); drawTools(); }
   const now = f.models.find(m => m.id === current?.id);
-  if (!now) { if (f.models[0]) void show(f.models[0]); else clearScreen(); }
+  if (!now) { const next = chosen()[0] ?? f.models[0]; if (next) { others.delete(next.id); void show(next); } else clearScreen(); }
   else if (key(now) !== key(current!)) void show(now, true);
   else { current = now; drawPanel(); }
   void thumbs.start(f.models, f.base);
@@ -658,9 +683,9 @@ button('keep').onclick = () => { if (current) { drafts.set(current.id, { view: v
 button('back').onclick = () => { const v = current && drafts.get(current.id).view; if (v) void recall(v); };
 button('pick').onclick = () => { if (current) pick(current, !drafts.has(current.id)); };
 button('final').onclick = async () => {
-  if (!current) return;
-  const { id } = current, on = !isFinal(id);
-  try { drawStatus(await desk.final(id, on)); if (on) settle([id]); } catch (e) { say(why(e)); }
+  const ids = chosen().map(m => m.id), on = !ids.every(isFinal);
+  if (!ids.length) return;
+  try { drawStatus(await desk.final(ids, on)); if (on) settle(ids); } catch (e) { say(why(e)); }
 };
 button('go').onclick = () => void send();
 button('copy').onclick = async () => {
@@ -679,8 +704,11 @@ button('open').onclick = button('start').onclick = () => void ask(desk.choose);
 search.oninput = drawList;
 
 addEventListener('keydown', e => {
-  if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select, fieldset') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select, fieldset') || e.altKey) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); choose(listed()); }
+  if (e.ctrlKey || e.metaKey) return;
   if (e.key === 'f') view.frame();
+  if (e.key === 'Escape' && current) choose([current]);
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault();
   const rows = [...$('list').querySelectorAll<HTMLElement>('.row')], at = rows.findIndex(r => r.dataset.id === current?.id);

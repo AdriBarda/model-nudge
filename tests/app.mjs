@@ -123,6 +123,29 @@ await finish(async () => {
   ok('a picture of the wrong shape is explained', await until(async () => /twice as wide/.test(await text('#said')) && await page.$eval('#light', e => e.value) === 'studio'), await text('#said'));
   await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(300);
 
+  // Several models
+  const [lampRow, stoolRow, crateRow] = (await rows()).map(id => `[data-id="${id}"] button`), finalText = () => text('#final'), locks = async () => (await page.$$('.row .lock')).length;
+  const lit = () => page.$$eval('.row.now, .row.also', all => all.map(r => r.dataset.id.replace(/.*\//, '')).join()), onStage = () => text('#file');
+  const held = async (key, act) => { await page.keyboard.down(key); await act(); await page.keyboard.up(key); };
+  await page.click(lampRow); await shown(); ok('one model is chosen at first', await finalText() === 'Mark as final' && await lit() === 'desk_lamp.glb', await lit());
+  await held('Control', () => page.click(crateRow)); ok('Ctrl adds another one', await finalText() === 'Mark 2 models as final' && await lit() === 'desk_lamp.glb,oak_crate.glb', [await finalText(), await lit()]);
+  ok('and leaves the first on screen', await onStage() === 'furniture/desk_lamp.glb', await onStage()); await look('4-several');
+  await held('Control', () => page.click(lampRow)); await shown(); ok('Ctrl takes out the one on screen', await lit() === 'oak_crate.glb' && await onStage() === 'props/oak_crate.glb' && await finalText() === 'Mark as final', [await lit(), await onStage()]);
+  await held('Shift', () => page.click(lampRow)); ok('Shift takes all up to there', await finalText() === 'Mark 3 models as final', await finalText());
+  await held('Shift', () => page.click(stoolRow)); ok('and fewer the next time', await lit() === 'three_legged_stool.glb,oak_crate.glb', await lit());
+  await page.keyboard.press('Escape'); ok('Escape leaves the one on screen', await lit() === 'oak_crate.glb' && await finalText() === 'Mark as final', await lit());
+  await page.type('#search', 'furniture'); await page.focus(stoolRow); await held('Control', () => page.keyboard.press('a')); await shown();
+  ok('Ctrl+A takes what the search found', await lit() === 'desk_lamp.glb,three_legged_stool.glb' && await onStage() === 'furniture/desk_lamp.glb', [await lit(), await onStage()]);
+  await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace'); ok('which stays chosen after it', await finalText() === 'Mark 2 models as final' && await lit() === 'desk_lamp.glb,three_legged_stool.glb');
+  await page.click('#final'); ok('one click makes them final', await until(async () => await locks() === 2) && await finalText() === 'Allow changes to 2 models again', [await locks(), await finalText()]); await look('4-several-final');
+  ok('and writes them down', JSON.parse(await readFile(join(work, '.model-nudge/final.json'), 'utf8')).length === 2);
+  await held('Control', () => page.click(crateRow)); ok('one that is not final yet can join', await finalText() === 'Mark 3 models as final'); await page.click('#final'); ok('and become final too', await until(async () => await locks() === 3));
+  await page.click('#final'); ok('all of them can be changed again', await until(async () => await locks() === 0) && await finalText() === 'Mark 3 models as final', [await locks(), await finalText()]);
+  const spare = join(work, 'props/spare.glb'); await copyFile(join(work, 'props/oak_crate.glb'), spare); await until(async () => (await rows()).length === 4);
+  await page.click('[data-id="props/spare.glb"] button'); await shown(); await held('Control', () => page.click(crateRow)); await rm(spare);
+  ok('a deleted model leaves the others chosen', await until(async () => (await rows()).length === 3 && await onStage() === 'props/oak_crate.glb') && await lit() === 'oak_crate.glb', [await onStage(), await lit()]);
+  await page.click(lampRow); await shown(); ok('a plain click chooses one again', await lit() === 'desk_lamp.glb', await lit());
+
   // Final
   await page.click('[data-id="props/oak_crate.glb"] button'); await shown();
   await page.click('#final');
