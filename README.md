@@ -82,7 +82,7 @@ Put models under your own sky and on your own ground. Or let your agent read the
 model-nudge picture models/desk_lamp.glb --from back
 ```
 
-And the small things: mark a model as **final** and it stays out of reviews. Models reload by themselves when their files change. There is a light and a dark theme, and a 1.8 m figure for when you wonder how big that crate really is.
+And the small things: mark a model as **final** and it stays out of reviews. Give the ones you like a **heart**, and the list can show only those. Models reload by themselves when their files change. There is a light and a dark theme, and a 1.8 m figure for when you wonder how big that crate really is.
 
 **Opens** `glb` `gltf` `vrm` `fbx` `obj` `dae` `ply` `stl` `usdz`
 

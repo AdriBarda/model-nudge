@@ -42,6 +42,8 @@ The app saves the angle, the light and the channel when a model joins the review
 
 To mark several models at once, choose them in the list with <kbd>Ctrl</kbd> or <kbd>Shift</kbd> and press the same button, which says how many there are. The chosen models are highlighted, and the one on screen is always one of them. This has nothing to do with the ticks: those are for the review.
 
+The heart next to a model makes it a **favourite**, so that you find it again. The heart next to the search shows only those. Favourites are just for you: they change nothing in a review, and your agent does not hear of them.
+
 | Control | Result |
 | --- | --- |
 | Drag | Turns around the model |
@@ -53,6 +55,7 @@ To mark several models at once, choose them in the list with <kbd>Ctrl</kbd> or 
 | <kbd>Shift</kbd> and a click in the list | Chooses all models from the one on screen to that one |
 | <kbd>Ctrl</kbd> <kbd>A</kbd> | Chooses all models in the list, except those in closed groups. After a search, the ones it found |
 | <kbd>Esc</kbd> | Goes back to the one on screen |
+| <kbd>H</kbd> | Makes the chosen models favourites, or stops it |
 | **Light** | Changes what lights the model, or shows it [as in your game](#make-it-look-like-your-game) |
 | **Channel** | Shows one texture on its own, or the wireframe |
 | **Floor** | Shows a grid, or [your own ground](#ground) |
@@ -325,6 +328,7 @@ The app keeps its files in `.model-nudge`, inside the folder you open. Commit `f
 | File | Contents |
 | --- | --- |
 | `final.json` | The models marked as final |
+| `favourites.json` | Your favourites |
 | `floors.json` | The floors you chose and their size |
 | `skies.json` | The skies you chose and their brightness |
 | `inbox/` | Reviews that no agent has taken yet |

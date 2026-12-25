@@ -105,6 +105,23 @@ fn several_models_become_final_together() {
 }
 
 #[test]
+fn favourites_are_a_list_of_their_own() {
+    let f = Folder::new();
+    f.put("a.glb", "").put("b.glb", "").put("sub/c.glb", "");
+    let p = f.open();
+    assert!(p.favourites().unwrap().is_empty());
+    assert!(p.set_favourite(["a.glb", "nope.glb"], true).is_err() && p.favourites().unwrap().is_empty(), "all or none");
+    p.set_favourite(["sub/c.glb", "a.glb"], true).unwrap();
+    assert_eq!(fs::read_to_string(f.0.join(".model-nudge/favourites.json")).unwrap(), "[\n  \"a.glb\",\n  \"sub/c.glb\"\n]\n");
+    p.set_final(["a.glb"], true).unwrap();
+    assert_eq!((p.favourites().unwrap().len(), p.finals().unwrap().len()), (2, 1), "a final model can be one too");
+    assert!(p.send(vec![item("sub/c.glb", "x")], vec![]).is_ok(), "and a favourite can still change");
+    fs::remove_file(f.0.join("sub/c.glb")).unwrap();
+    p.set_favourite(["sub/c.glb"], false).unwrap();
+    assert_eq!(p.favourites().unwrap().into_iter().collect::<Vec<_>>(), ["a.glb"], "one that is gone can leave");
+}
+
+#[test]
 fn reviews_are_checked() {
     let f = Folder::new();
     f.put("a.glb", "");

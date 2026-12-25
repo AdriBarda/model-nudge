@@ -11,7 +11,7 @@ export interface Item { id: string; note: string; choices: Record<string, boolea
 /** How far an agent is. `sent` waits for one, `queue` is what it has not finished, and `on` the model it is busy with, if that is known. `quiet` is how long ago it last did something, in milliseconds. */
 export interface Work { sent: string[]; queue: string[]; on: string | null; total: number; done: number; quiet: number }
 /** `ready` has the models that an agent finished and that nobody has looked at yet. */
-export interface Status { finals: string[]; ready: string[]; work: Work; listening: boolean; queued: number }
+export interface Status { finals: string[]; favourites: string[]; ready: string[]; work: Work; listening: boolean; queued: number }
 /** The project's own sky, ground, light and materials. `file` is its JSON and `shaders` the texts beside it. */
 export interface Look { lights: { id: string; title: string }[]; modified: number; file: unknown; shaders: Record<string, string> }
 export interface Floor { id: string; title: string; parts: ('color' | 'normal' | 'rough' | 'model')[]; size: number }
@@ -39,6 +39,7 @@ export const desk = {
   thumb: (id: string) => invoke<string | null>('read_thumb', { id }),
   keepThumb: (id: string, image: string) => invoke<void>('write_thumb', { id, image }),
   final: (ids: string[], on: boolean) => invoke<Status>('set_final', { ids, on }),
+  favourite: (ids: string[], on: boolean) => invoke<Status>('set_favourite', { ids, on }),
   see: (id: string) => invoke<Status>('see', { id }),
   send: (drafts: (Item & { image: string | null })[]) => invoke<Status>('send_review', { drafts }),
   guide: () => invoke<string>('agent_guide'),

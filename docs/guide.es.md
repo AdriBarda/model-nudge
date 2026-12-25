@@ -129,6 +129,10 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 - **Scale** pone al lado una figura de 1,8 m de alto.
 - **Compare** muestra a la izquierda la versión que enviaste y a la derecha la nueva, con una línea que puedes arrastrar. Los datos enseñan las dos cifras. Este botón solo sale si el modelo ha cambiado desde que lo enviaste, y [no con todos los formatos](reference.md#compare-before-and-after).
 
+### Favoritos
+
+Haz clic en el corazón de un modelo para tenerlo localizado, y en el corazón que hay junto al buscador para ver solo tus favoritos. Con <kbd>↓</kbd> y <kbd>H</kbd> repasas una lista larga sin usar el ratón. Son solo para ti: tu agente no se entera, y Git los ignora.
+
 ### Volver a la versión anterior
 
 Si un cambio ha empeorado el modelo, pulsa **Go back to the version before**, debajo de la nota. Pasan tres cosas:

@@ -3,21 +3,22 @@
 //! Everything lives in files, so the app and an agent need no network to talk:
 //!
 //! ```text
-//! model-nudge.json          optional settings, written by hand
-//! .model-nudge/final.json   approved models; commit it
-//! .model-nudge/inbox/       reviews nobody has taken yet
-//! .model-nudge/done/        reviews already taken
-//! .model-nudge/pictures/    what the reviewer saw for each note
-//! .model-nudge/before/      the models as they were when they were last sent
-//! .model-nudge/ready/       models that an agent has finished
-//! .model-nudge/working      the model that an agent wanted to see last
-//! .model-nudge/asks/        pictures that an agent wants, until it has them
-//! .model-nudge/shots/       those pictures, for a day
-//! .model-nudge/floors.json  grounds picked to stand the models on
-//! .model-nudge/skies.json   skies picked to put around the models
-//! .model-nudge/thumbs/      pictures for the list, made again when missing
-//! .model-nudge/listening    renewed while an agent waits for a review
-//! .model-nudge/look.log     what is wrong with the look, and look.jpg when nothing is
+//! model-nudge.json               optional settings, written by hand
+//! .model-nudge/final.json        approved models; commit it
+//! .model-nudge/favourites.json   models that the user wants to find again
+//! .model-nudge/inbox/            reviews nobody has taken yet
+//! .model-nudge/done/             reviews already taken
+//! .model-nudge/pictures/         what the reviewer saw for each note
+//! .model-nudge/before/           the models as they were when they were last sent
+//! .model-nudge/ready/            models that an agent has finished
+//! .model-nudge/working           the model that an agent wanted to see last
+//! .model-nudge/asks/             pictures that an agent wants, until it has them
+//! .model-nudge/shots/            those pictures, for a day
+//! .model-nudge/floors.json       grounds picked to stand the models on
+//! .model-nudge/skies.json        skies picked to put around the models
+//! .model-nudge/thumbs/           pictures for the list, made again when missing
+//! .model-nudge/listening         renewed while an agent waits for a review
+//! .model-nudge/look.log          what is wrong with the look, and look.jpg when nothing is
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -404,14 +405,34 @@ impl Project {
                 self.see(id)?;
             }
         }
-        let mut all = self.finals()?;
+        self.mark("final.json", ids, on)
+    }
+
+    /// The models that the user wants to find again. They are only for the window: an agent hears nothing of them.
+    pub fn favourites(&self) -> Result<BTreeSet<String>> {
+        Ok(read_json(&self.state("favourites.json"))?.unwrap_or_default())
+    }
+
+    /// All of these models or, when one of them is not in the project, none.
+    pub fn set_favourite<'a>(&self, ids: impl IntoIterator<Item = &'a str> + Clone, on: bool) -> Result<BTreeSet<String>> {
+        if on {
+            for id in ids.clone() {
+                self.model_path(id)?;
+            }
+        }
+        self.mark("favourites.json", ids, on)
+    }
+
+    /// Put models on a list or take them off it.
+    fn mark<'a>(&self, list: &str, ids: impl IntoIterator<Item = &'a str>, on: bool) -> Result<BTreeSet<String>> {
+        let mut all: BTreeSet<String> = read_json(&self.state(list))?.unwrap_or_default();
         let count = all.len();
         for id in ids {
             if on { all.insert(id.into()) } else { all.remove(id) };
         }
         if all.len() != count {
             self.prepare()?;
-            write_json(&self.state("final.json"), &all)?;
+            write_json(&self.state(list), &all)?;
         }
         Ok(all)
     }

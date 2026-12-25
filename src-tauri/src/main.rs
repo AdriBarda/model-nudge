@@ -82,6 +82,7 @@ struct Folder {
 #[derive(Serialize)]
 struct Status {
     finals: Vec<String>,
+    favourites: Vec<String>,
     /// Finished by an agent, and not looked at yet.
     ready: Vec<String>,
     work: Work,
@@ -90,7 +91,7 @@ struct Status {
 }
 
 fn status_of(p: &Project) -> Answer<Status> {
-    Ok(Status { finals: p.finals().map_err(say)?.into_iter().collect(), ready: p.ready(), work: p.work().map_err(say)?, listening: p.listening(), queued: p.queued().map_err(say)? })
+    Ok(Status { finals: p.finals().map_err(say)?.into_iter().collect(), favourites: p.favourites().map_err(say)?.into_iter().collect(), ready: p.ready(), work: p.work().map_err(say)?, listening: p.listening(), queued: p.queued().map_err(say)? })
 }
 
 fn describe(p: &Project) -> Answer<Folder> {
@@ -248,6 +249,13 @@ fn write_thumb(desk: State<Desk>, id: String, image: String) -> Answer<()> {
 fn set_final(desk: State<Desk>, ids: Vec<String>, on: bool) -> Answer<Status> {
     let p = desk.project()?;
     p.set_final(ids.iter().map(String::as_str), on).map_err(say)?;
+    status_of(&p)
+}
+
+#[tauri::command(async)]
+fn set_favourite(desk: State<Desk>, ids: Vec<String>, on: bool) -> Answer<Status> {
+    let p = desk.project()?;
+    p.set_favourite(ids.iter().map(String::as_str), on).map_err(say)?;
     status_of(&p)
 }
 
@@ -428,7 +436,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Desk::default())
         .manage(Asks::default())
-        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_before, swap_before, read_thumb, write_thumb, set_final, see, take_asks, read_draft, answer_ask, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, read_look_model, look_guide, report_look])
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_before, swap_before, read_thumb, write_thumb, set_final, set_favourite, see, take_asks, read_draft, answer_ask, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, read_look_model, look_guide, report_look])
         .register_asynchronous_uri_scheme_protocol("beside", |context, request, answer| {
             let app = context.app_handle().clone();
             std::thread::spawn(move || answer.respond(beside(&app, request.uri().path())));

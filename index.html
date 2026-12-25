@@ -12,7 +12,10 @@
       <h1 id="project">Model Nudge</h1>
       <button id="open" class="plain" title="Open another folder">Open…</button>
     </header>
-    <input id="search" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" spellcheck="false">
+    <div id="find">
+      <input id="search" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" spellcheck="false">
+      <button id="liked" aria-label="Only favourites" title="Only favourites" aria-pressed="false"><i class="heart on"></i></button>
+    </div>
     <button id="work" title="Go to it" hidden><span></span><small></small><progress aria-label="Finished models"></progress></button>
     <button id="ready" title="Go to the next one" hidden></button>
     <div id="list"></div>
