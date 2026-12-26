@@ -123,12 +123,13 @@ Use the command with the full path and folder from the instructions you copied, 
 
 ### Tools
 
-- **Light** changes what lights the model: **Studio**, **Day**, **Dusk**, **Dark** or [the light of your game](#7-see-the-models-as-in-your-game).
+- **Scene** opens a menu with everything around the model:
+  - **Light** changes what lights it: **Studio**, **Day**, **Dusk**, **Dark** or [the light of your game](#7-see-the-models-as-in-your-game).
+  - **Floor** shows a grid, or a ground of your own.
+  - **Scale figure** puts a figure 1.8 m tall next to it.
 - **Channel** shows one texture on its own, such as **Normal** or **Roughness**, or the **Wireframe**. **Shaded** is the finished model.
-- **Floor** shows a grid, or a ground of your own.
 - **Turn** keeps turning around the model.
 - **Animate** plays its animation, and stops it. If it has several, such as walking and waving, choose one in the menu next to it and it plays. You only see them if the model has any.
-- **Scale** puts a figure 1.8 m tall next to the model.
 - **Compare** shows the version you sent on the left and the new one on the right, with a line to drag between them. The facts show both numbers. You only see this button if the model has changed since you sent it, and [not with every format](reference.md#compare-before-and-after).
 - **Photo** shows the model from four sides, to [take a photo](#take-a-photo-to-show-someone).
 
@@ -140,7 +141,8 @@ Click the heart next to a model to find it again later, and the heart next to th
 
 1. Press **Photo**. The view splits into front, back, right and left.
 2. Zoom with the wheel and drag to move the model. All four sides follow. **Frame** starts over.
-3. Press **Save photo**. The four sides become one picture, with the light, channel and floor you see. **Close** or <kbd>Esc</kbd> brings the usual view back.
+3. Choose with **Background** what the photo has. While it is off, there is only the model, and the rest of the PNG is see-through. While it is on, the photo also has the floor, what is behind the model and the name of each side.
+4. Press **Save photo**. The four sides become one picture, in the light and channel you see. **Close** or <kbd>Esc</kbd> brings the usual view back.
 
 Your photos are under **Photos**, below the list. There you can copy one and paste it into a chat or a mail, open its folder, or delete it. Click a photo to see it larger. They have nothing to do with reviews: your agent does not get them.
 
@@ -195,7 +197,7 @@ A model can look right in a neutral light and wrong in your game. There are two 
 
 **Let your agent build it.** This is the most faithful way, and your agent needs access to the code of your game.
 
-1. Open **Light** and pick **Look like my game…**. This copies instructions.
+1. Open **Scene** and pick **Look like my game…** in **Light**. This copies instructions.
 2. Paste them into the chat with your agent.
 3. Leave the folder open in the app. The agent checks each result and corrects it.
 
@@ -203,8 +205,8 @@ It copies the sky, sun, fog, ground, materials and colours of your game into a f
 
 **Use your own files.** This is quicker and less exact.
 
-- For the sky, open **Light** and pick **Choose a sky…**. It has to be a 360° picture, twice as wide as it is tall. `.hdr` and `.exr` give the best light.
-- For the ground, open **Floor** and pick **Choose a file…**. It can be a `.glb` with a piece of terrain, or a picture that repeats.
+- For the sky, open **Scene** and pick **Choose a sky…** in **Light**. It has to be a 360° picture, twice as wide as it is tall. `.hdr` and `.exr` give the best light.
+- For the ground, open **Scene** and pick **Choose a file…** in **Floor**. It can be a `.glb` with a piece of terrain, or a picture that repeats.
 
 The reference explains [how to export a sky](reference.md#sky) from Godot, Unity, Unreal and Blender.
 
@@ -287,6 +289,8 @@ The app keeps everything else, such as reviews and pictures, in `.model-nudge`, 
 **Does waiting cost tokens?** Not if your agent runs the command in the background. It does nothing until the command ends, and the command only looks for a new file about three times a second. In a one-minute test on Windows it took about 0.1% of one processor core and 4 MB of memory.
 
 **What does cost tokens?** Reading each review and its pictures, and the work on the models.
+
+**Do my models have to be in folders?** No. Sort them into folders or keep them all in one, and move them whenever you like. A model takes its lock, heart and notes along. If its textures are files of their own, move them with it.
 
 **Does it fill my disk?** No. To compare versions, the app keeps one copy of each model you send, up to 500 MB for each folder. It clears out old pictures by itself. Those that your agent asks for last one day. The photos you take stay until you delete them.
 

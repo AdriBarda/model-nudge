@@ -15,7 +15,7 @@ interface Loaded { id?: string; root: THREE.Object3D; box: THREE.Box3; clips: TH
 /** Where the camera stands for each side of a model, in degrees around it and above it. Left and right are as seen from the front. */
 export const SIDES: Record<string, [number, number]> = { front: [0, 8], back: [180, 8], left: [-90, 8], right: [90, 8], top: [0, 89] };
 /** Several sides in place of one view. `take` gets each as soon as it is drawn. */
-export interface Round { sides: [number, number][]; close: number; shift: THREE.Vector3; take(picture: HTMLCanvasElement, i: number): void }
+export interface Round { sides: [number, number][]; close: number; shift: THREE.Vector3; bare: boolean; take(picture: HTMLCanvasElement, i: number): void }
 
 /** What to call an animation. Programs put the name of the skeleton in front, as in `Armature|walk_slow`. */
 function titleOf({ name }: THREE.AnimationClip, i: number) {
@@ -395,13 +395,28 @@ export class View {
     const places = sides.map(s => this.place(...s)), d = this.apart = Math.max(...places.map(p => p.d)) / close, c = this.now.box.getCenter(new THREE.Vector3()).add(shift);
     camera.near = d / 500; camera.far = d * 40;
     camera.updateProjectionMatrix();
+    const restore = this.around4.bare ? this.strip() : null;
     places.forEach(({ way }, i) => {
       camera.position.copy(c).addScaledVector(way, d);
       camera.lookAt(c);
       this.draw(i ? 0 : dt);
       this.around4!.take(this.canvas, i);
     });
+    restore?.();
     camera.copy(was, false);
+  }
+  /** Leave nothing but the model, on nothing at all. Answers what brings the rest back. */
+  private strip() {
+    const { scene, own } = this, { background, fog } = scene;
+    const rest = [this.floor, this.grid, this.figure, this.ground?.root, ...own?.surroundings ?? []].filter(o => !!o?.visible) as THREE.Object3D[];
+    const show = (on: boolean) => {
+      for (const o of rest) o.visible = on;
+      scene.background = on ? background : null;
+      scene.fog = on ? fog : null;
+      if (own) own.alone = !on;
+    };
+    show(false);
+    return () => show(true);
   }
   /** What moves the middle of a side by these parts of its height, to the right and down. */
   slide([yaw, pitch]: [number, number], x: number, y: number) {

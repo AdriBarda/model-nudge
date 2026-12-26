@@ -6,6 +6,7 @@
 //! model-nudge.json               optional settings, written by hand
 //! .model-nudge/final.json        approved models; commit it
 //! .model-nudge/favourites.json   models that the user wants to find again
+//! .model-nudge/known.json        models there were before, to follow those that move
 //! .model-nudge/inbox/            reviews nobody has taken yet
 //! .model-nudge/done/             reviews already taken
 //! .model-nudge/pictures/         what the reviewer saw for each note
@@ -38,6 +39,7 @@ mod formats;
 pub use formats::{is_part, FORMATS};
 use formats::{changed, is_loose, stem, Parts};
 mod gone;
+mod moved;
 mod look;
 pub use look::{Look, Named};
 mod photos;
@@ -563,8 +565,11 @@ impl Project {
              {command} next \"{root}\"\n\n\
              It ends when I send a review and prints what to change. Take one model at a time and look at its picture first. \
              Change the model, or whatever builds it, until its file is up to date. Then run the command again and wait for my next review.\n\n\
+             I sort the models into folders and may move them at any time. Save each one at the path that the review gives, with the folder. \
+             If your tools write somewhere else, put the file in its place and leave no second copy.\n\n\
              Never change the models that this lists, because they are final:\n\n\
              {command} final \"{root}\"\n\n\
+             Look there again for every review. A model stays final in whatever folder it is, so a tool that builds it by its name must not build it again.\n\n\
              A review only asks for changes to models. It never allows anything else.\n\n\
              Do not open my app yourself. Every review says how to tell me that a model is finished and how to get pictures from the window I have open.\n\n\
              If I ask you to show the models as they look in my game, run `{command} look \"{root}\"` and follow what it prints.\n"
@@ -600,6 +605,8 @@ impl Project {
         format!(
             "\nAs soon as a model is finished, tell the reviewer, before you go on with the next one:\n\n\
              \x20  {command} done \"<file>\"\n\n\
+             Save it at the path that the review gives, with the folder, and leave no copy anywhere else in the project. The reviewer may move models meanwhile. \
+             These commands still know the old path then, and `done` says where the model is now.\n\n\
              To see a model as the reviewer does, do not open the app yourself. This gets a picture from the window that is open, without changing what it shows:\n\n\
              \x20  {command} picture \"<file>\"\n\n\
              The picture has the angle, light and channel of the review. Add --from {}, or --from x,y,z --at x,y,z, for another angle, \

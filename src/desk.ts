@@ -26,8 +26,8 @@ export interface Shown { view: Shot; low: [number, number, number]; high: [numbe
 export interface Photo { name: string; title: string; path: string; bytes: number; taken: number }
 /** What a model was like when it was last sent. Or the version after it, when the user has `undone` that one. */
 export interface Before { bytes: number; modified: number; undone: boolean }
-/** `base` is where the models are, from the root. `before` has the models that changed since they were sent, by id. `grouped` says whether the settings have groups for the models. */
-export interface Folder extends Status { root: string; title: string; base: string; formats: string[]; choices: Choice[]; models: Model[]; grouped: boolean; photos: Photo[]; before: Record<string, Before>; floors: Floor[]; skies: Sky[]; look: Look | null; look_trouble: string | null }
+/** `base` is where the models are, from the root. `moved` says where models went, by their old ids. `before` has the models that changed since they were sent, by id. `grouped` says whether the settings have groups for the models. */
+export interface Folder extends Status { root: string; title: string; base: string; formats: string[]; choices: Choice[]; models: Model[]; moved: Record<string, string>; grouped: boolean; photos: Photo[]; before: Record<string, Before>; floors: Floor[]; skies: Sky[]; look: Look | null; look_trouble: string | null }
 
 export const desk = {
   choose: () => invoke<Folder | null>('choose_folder'),

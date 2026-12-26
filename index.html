@@ -51,20 +51,27 @@
     <div id="sheet" hidden><canvas aria-label="The model from the front, the back, the right and the left"></canvas></div>
     <p id="trouble" role="alert" hidden></p>
     <div id="tools" role="toolbar" aria-label="View">
-      <label title="What lights the model and stands behind it">Light <select id="light"></select></label>
-      <label id="dim" title="Brightness of your sky. 1 leaves it as it is" hidden>☀&#xFE0E; <input id="power" aria-label="Brightness of the sky" class="number" type="number" min="0.01" max="100" step="any"></label>
+      <button id="scenes" class="plain" popovertarget="scene" title="The light, the floor and a figure for scale">Scene</button>
       <label>Channel <select id="channel"></select></label>
-      <label>Floor <select id="floor"></select></label>
-      <label id="tile" title="How much ground one repetition of the picture covers" hidden>Every <input id="size" class="number" type="number" min="0.01" max="1000" step="any"> m</label>
       <i></i>
       <button id="turn" class="plain" aria-pressed="false">Turn</button>
       <button id="play" class="plain" aria-pressed="false" hidden>Animate</button>
       <select id="clip" aria-label="Animation" title="Choose an animation to play it" hidden></select>
-      <button id="person" class="plain" aria-pressed="false" title="A figure 1.8 m tall">Scale</button>
       <button id="frame" class="plain" title="Show the whole model (F)">Frame</button>
+      <i></i>
       <button id="compare" class="plain" aria-pressed="false" title="Next to the version you last sent" hidden>Compare</button>
+      <button id="backdrop" class="plain" aria-pressed="false" title="Keep the floor and what is behind the model. Without it, the photo is see-through around the model" hidden>Background</button>
       <button id="shoot" class="strong" title="Wheel zooms, dragging moves" hidden>Save photo</button>
       <button id="photo" class="plain">Photo</button>
+    </div>
+    <div id="scene" popover role="group" aria-label="Scene">
+      <label title="What lights the model and stands behind it">Light <select id="light"></select></label>
+      <label id="dim" title="Brightness of your sky. 1 leaves it as it is" hidden>Brightness <input id="power" class="number" type="number" min="0.01" max="100" step="any"></label>
+      <div id="under">
+        <label>Floor <select id="floor"></select></label>
+        <label id="tile" title="How much ground one repetition of the picture covers" hidden>Metres per tile <input id="size" class="number" type="number" min="0.01" max="1000" step="any"></label>
+        <label title="A figure 1.8 m tall">Scale figure <input id="person" type="checkbox"></label>
+      </div>
     </div>
   </main>
 

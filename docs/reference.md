@@ -31,6 +31,8 @@ Open the `examples` folder to try it.
 ## Review your models
 
 1. Press **Open…** and pick a folder. The models inside it are listed in the folders they are in, or in [groups of your own](#settings). Click the name of a folder or group to close or open it. A folder that only holds another one shares its line, as in `Assets / Models`. The search looks in the names of files, folders and groups.
+
+   It does not matter how you sort them: in folders, up to 16 deep, or all in one. You can also move or rename them later, see [Moving models](#moving-models).
 2. Pick a model, find the angle that shows the problem and write what should change. The model joins the review as soon as you write.
 3. Repeat with other models, then press **Send**.
 
@@ -43,6 +45,20 @@ The app saves the angle, the light and the channel when a model joins the review
 **Delete** moves the file of a model to the recycle bin, after asking you. The `.bin` of a `.gltf` and the `.mtl` of an `.obj` go with it if they have its name and no other model next to it reads them. Textures in files of their own stay. The model also leaves the reviews that no agent has taken yet. A locked model cannot be deleted.
 
 To do any of this with several models, select them in the list with <kbd>Ctrl</kbd> or <kbd>Shift</kbd>. A bar below the list then has a heart, **Lock**, **Unlock** and **Delete** for all of them. The selected models are highlighted, and the one on screen is always one of them. This has nothing to do with the ticks: those are for the review.
+
+### Moving models
+
+Sort your models as you like, at any time and in any program. When a file goes from one place in the folder to another, the app sees that it is the same model. Its lock, heart, notes, reviews and the version to compare with go along. This also works if the app was closed meanwhile.
+
+The app knows a file by its size and date, or by its name. When two models could be the one that moved, it leaves both alone, and what it kept waits under the old path.
+
+A model can lose textures that are in files of their own if you move it away from them, so move them too. The app says **Missing files** when it cannot find one. A `.glb` has everything inside.
+
+You can also move a model while an agent works on it. The commands still take the path from the review, and `done` tells the agent where the model is now. If the agent has saved it at the old path, `done` asks it to put it in the new one.
+
+Patterns without a `/` in the settings or in a look, such as `tree_*`, find a model in any folder. Those with a `/` are paths, so change them if you move the files.
+
+### Favourites
 
 The heart next to a model makes it a **favourite**, so that you find it again. The heart next to the search shows only those. Favourites are just for you: they change nothing in a review, and your agent does not hear of them.
 
@@ -59,18 +75,19 @@ The heart next to a model makes it a **favourite**, so that you find it again. T
 | <kbd>Esc</kbd> | Goes back to the one on screen |
 | <kbd>H</kbd> | Makes the selected models favourites, or stops it |
 | <kbd>Del</kbd> | Deletes the selected models, after asking you |
+| **Scene** | Opens a menu with what is around the model: **Light**, **Floor** and **Scale figure** |
 | **Light** | Changes what lights the model, or shows it [as in your game](#make-it-look-like-your-game) |
-| **Channel** | Shows one texture on its own, or the wireframe |
 | **Floor** | Shows a grid, or [your own ground](#ground) |
+| **Scale figure** | Puts a figure 1.8 m tall next to the model |
+| **Channel** | Shows one texture on its own, or the wireframe |
 | **Turn** | Keeps turning around the model |
 | **Animate** | Plays the animation of the model, or stops it. The menu next to it chooses which one, if there are several. The next model starts with the same one, if it has it |
-| **Scale** | Puts a figure 1.8 m tall next to the model |
 | **Compare** | Shows the version you sent [next to the new one](#compare-before-and-after) |
 | **Photo** | Shows [four sides at once](#photos), to take a photo |
 
 ### Photos
 
-**Photo** splits the view into the front, back, right and left of the model, all from as far away so that they compare. The wheel zooms and dragging moves all four, and **Frame** shows the whole model again. **Save photo** keeps them as one PNG, 2560 px along its longer edge, with the light, channel and floor on screen. Its name is that of the model, such as `desk_lamp.png`, then `desk_lamp-2.png`.
+**Photo** splits the view into the front, back, right and left of the model, all from as far away so that they compare. The wheel zooms and dragging moves all four, and **Frame** shows the whole model again. **Save photo** keeps them as one PNG, 2560 px along its longer edge, in the light and channel on screen. **Background** chooses what else is in it, and the app remembers the choice. While it is off, the PNG is see-through around the model and a checkerboard stands for that on screen. While it is on, the photo has the floor, what is behind the model, the scale figure if you see it, and the names of the sides. The name of the file is that of the model, such as `desk_lamp.png`, then `desk_lamp-2.png`.
 
 **Photos**, below the list, has all photos of the folder, the newest first. **Copy** puts one on the clipboard as a picture, **Open folder** shows its file, and **Delete** moves it to the recycle bin. They stay when their model changes or goes. Agents do not hear of them.
 
@@ -220,7 +237,7 @@ The app can draw the models as your game does, with any engine, without running 
 
 ### Let your agent do it
 
-1. Open **Light** and pick **Look like my game…**. This copies instructions.
+1. Open **Scene** and pick **Look like my game…** in **Light**. This copies instructions.
 2. Paste them into the chat with your coding agent. It has to be able to read the code of your game.
 3. Leave the folder open in the app. The agent sees each result and corrects it.
 
@@ -233,8 +250,8 @@ Commit the `look` folder and everyone on the project has it. [docs/look.md](look
 Without a look, a 360° picture and a model or picture of the ground already help. The app remembers your choice for each folder.
 
 1. Export your sky as one 360° picture, as shown below. It has to be twice as wide as it is tall (equirectangular), such as 4096 × 2048 px.
-2. In the app, open **Light**, then **Choose a sky…** and pick the file.
-3. If it is too dark or too bright, change the number next to ☀.
+2. In the app, open **Scene**, choose **Choose a sky…** in **Light** and pick the file.
+3. If it is too dark or too bright, change **Brightness**.
 
 The picture becomes the background, lights the model and shows in its reflections. The brightest part of the sky casts the shadows, so they fall away from your sun or moon.
 
@@ -265,7 +282,7 @@ The file is in the folder that **Project > Open User Data Folder** opens. If you
 
 ### Ground
 
-Open **Floor**, then **Choose a file…** and pick one:
+Open **Scene**, choose **Choose a file…** in **Floor** and pick one:
 
 - **A model** (`.glb`), such as a piece of your terrain, goes under the model you are looking at.
 - **A picture** (`.png`, `.jpg`, `.webp`) repeats in every direction. Set how many metres it covers. If the name says that it is the colour, as in `gravel_color.png`, the app also uses `gravel_normal.png` and `gravel_roughness.png` next to it.
@@ -339,6 +356,7 @@ The app keeps its files in `.model-nudge`, inside the folder you open. Commit `f
 | --- | --- |
 | `final.json` | The models marked as final |
 | `favourites.json` | Your favourites |
+| `known.json` | The models there were before, to follow those that you [move](#moving-models) |
 | `floors.json` | The floors you chose and their size |
 | `skies.json` | The skies you chose and their brightness |
 | `inbox/` | Reviews that no agent has taken yet |

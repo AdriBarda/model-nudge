@@ -12,10 +12,11 @@ export class Sheet implements Round {
   close = 1;
   /** From the middle of the model to the middle of the picture. */
   shift = new Vector3();
+  private only = true;
   private wheel = 0;   // zoom still to come, in pixels of scrolling
   private last = 0;
   private canvas: HTMLCanvasElement;
-  private to: { pen: CanvasRenderingContext2D; w: number; h: number; scale: number };   // `scale` is how large a pixel of the page is there
+  private to: { pen: CanvasRenderingContext2D; w: number; h: number; scale: number; clean?: boolean };   // `scale` is how large a pixel of the page is there. A clean one gets nothing but the model
 
   constructor(private box: HTMLElement, private view: View) {
     this.canvas = box.querySelector('canvas')!;
@@ -41,6 +42,10 @@ export class Sheet implements Round {
   }
 
   get on() { return !this.box.hidden; }
+
+  /** Whether there is only the model. Otherwise its floor and what is behind it are there too. */
+  get bare() { return this.only; }
+  set bare(on: boolean) { this.only = on; this.box.classList.toggle('bare', on); this.view.redraw(); }
 
   open() { this.box.hidden = false; this.fit(); this.view.round = this; }
   end() { this.box.hidden = true; this.view.round = null; }
@@ -71,11 +76,16 @@ export class Sheet implements Round {
 
   /** The view hands over one side after the other. */
   take(picture: HTMLCanvasElement, i: number) {
-    const { pen, w, h, scale } = this.to, gap = Math.round(GAP * scale / 2), x = i % 2 * w / 2, y = Math.floor(i / 2) * h / 2;
-    if (!i) { pen.fillStyle = getComputedStyle(document.body).backgroundColor; pen.fillRect(0, 0, w, h); }
+    const { pen, w, h, scale, clean } = this.to, gap = Math.round(GAP * scale / 2), x = i % 2 * w / 2, y = Math.floor(i / 2) * h / 2;
+    if (!i) {
+      pen.clearRect(0, 0, w, h);
+      pen.fillStyle = getComputedStyle(document.body).backgroundColor;
+      if (!clean) { pen.fillRect(w / 2 - gap, 0, gap * 2, h); pen.fillRect(0, h / 2 - gap, w, gap * 2); }
+    }
     // Without the edges that the gap covers, so that nothing gets out of shape.
     const left = x ? gap : 0, top = y ? gap : 0, wide = w / 2 - gap, high = h / 2 - gap;
     pen.drawImage(picture, left, top, wide, high, x + left, y + top, wide, high);
+    if (clean) return;
     const name = SHOWN[i][0].toUpperCase() + SHOWN[i].slice(1), size = 12 * scale;
     pen.font = `600 ${size}px "Hanken Grotesk Variable", system-ui, sans-serif`;
     pen.textBaseline = 'middle';
@@ -87,11 +97,11 @@ export class Sheet implements Round {
     pen.fillText(name, x + left + size * 1.7, y + top + size * 2);
   }
 
-  /** What is on screen as a PNG, larger. */
+  /** What is on screen as a PNG, larger. With only the model, the rest is see-through and has no names. */
   photo() {
     const { to } = this, size = { ...this.view.size }, { clientWidth, clientHeight } = this.canvas, scale = LONG / Math.max(clientWidth, clientHeight);
     const canvas = document.createElement('canvas'), w = canvas.width = Math.round(clientWidth * scale / 2) * 2, h = canvas.height = Math.round(clientHeight * scale / 2) * 2;
-    this.to = { pen: canvas.getContext('2d')!, w, h, scale };
+    this.to = { pen: canvas.getContext('2d')!, w, h, scale, clean: this.only };
     this.view.resize(w / 2, h / 2, 1, size.aspect);
     this.view.survey();
     this.to = to;

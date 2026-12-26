@@ -28,6 +28,13 @@ fn answers_and_exit_codes() {
     fs::create_dir(dir.join(".model-nudge")).unwrap();
     assert_eq!(text(&run(&["done", "sub/a.glb"], &dir)), "The reviewer sees that sub/a.glb is ready.\n");
     assert!(dir.join(".model-nudge/ready").is_dir());
+    fs::create_dir(dir.join("new")).unwrap();
+    fs::rename(dir.join("sub/a.glb"), dir.join("new/a.glb")).unwrap();
+    let said = text(&run(&["done", "sub/a.glb"], &dir));
+    assert!(said.contains("new/a.glb is ready") && said.contains("has moved it"), "{said}");
+    fs::write(dir.join("sub/a.glb"), "changed").unwrap();
+    let said = text(&run(&["done", "sub/a.glb"], &dir));
+    assert!(said.contains("delete this copy"), "{said}");
     assert!(text(&run(&["--help"], &dir)).contains("model-nudge next"));
     fs::remove_dir_all(&dir).unwrap();
 }

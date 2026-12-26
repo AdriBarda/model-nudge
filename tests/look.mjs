@@ -40,6 +40,8 @@ await finish(async () => {
   await crate(); await snap('look');
   const red = await colours(); ok('draws the sky, the ground and the material', red.red > 100 && red.green > 500 && red.blue > 100, red);
   ok('the floor is that of the look', await page.$eval('#floor', e => e.selectedOptions[0].textContent) === 'From the look');
+  await page.click('#photo'); await sleep(400); const photo = await page.$eval('#sheet canvas', c => [[.25, .25], [.48, .02], [.02, .48]].map(([x, y]) => c.getContext('2d').getImageData(Math.round(c.width * x), Math.round(c.height * y), 1, 1).data[3]));
+  ok('a photo without a background has the model and not what the look puts around it', photo[0] === 255 && photo[1] < 8 && photo[2] < 8, photo); await snap('look-photo'); await page.click('#photo'); await sleep(300);
   const a = await pixels(); await sleep(400); const b = await pixels(); ok('it moves', a.some((v, i) => Math.abs(v - b[i]) > 60));
   await light('White sky'); const white = await colours(); ok('a light has values of its own', white.white > 100 && !white.red, white);
   await page.select('#channel', 'color'); await sleep(300); const bare = await colours(); ok('channels show the model as it is', !bare.green && bare.blue < 600, bare);

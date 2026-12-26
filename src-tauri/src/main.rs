@@ -68,6 +68,8 @@ struct Folder {
     /// Where the models are, from the open folder.
     base: String,
     models: Vec<Model>,
+    /// Where models went that the user moved, by their old ids.
+    moved: BTreeMap<String, String>,
     /// Whether the settings sort the models into groups of their own.
     grouped: bool,
     photos: Vec<Photo>,
@@ -100,6 +102,7 @@ fn status_of(p: &Project) -> Answer<Status> {
 fn describe(p: &Project) -> Answer<Folder> {
     let look = p.look().map_err(say);
     let models = p.models().map_err(say)?;
+    let moved = p.follow(&models).unwrap_or_default(); // a folder that cannot be written to opens all the same
     Ok(Folder {
         root: p.root().into(),
         title: p.title(),
@@ -108,6 +111,7 @@ fn describe(p: &Project) -> Answer<Folder> {
         base: p.base(),
         before: p.befores(&models),
         models,
+        moved,
         grouped: !p.settings.groups.is_empty(),
         photos: p.photos(),
         floors: p.floors().map_err(say)?,

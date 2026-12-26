@@ -54,6 +54,8 @@ export const helpers = page => {
     rows: () => page.$$eval('.row', all => all.map(r => r.dataset.id)),
     /** What the bar for several models says and offers, or nothing when it is away. */
     several: () => page.$eval('#several', e => e.hidden ? '' : [e.querySelector('p').textContent, ...[...e.querySelectorAll(':scope > div button')].filter(b => !b.hidden && b.textContent.trim()).map(b => b.disabled ? `(${b.textContent})` : b.textContent)].join(', ')),
+    /** Do something in the menu for what is around the model. */
+    scene: async act => { await page.click('#scenes'); await act(); await page.click('#scenes'); },
     held: async (key, act) => { await page.keyboard.down(key); await act(); await page.keyboard.up(key); },
     lit: () => page.$$eval('.row.now, .row.also', all => all.map(r => r.dataset.id.replace(/.*\//, '')).join()),
     shown: () => until(async () => (await facts()).length > 2),

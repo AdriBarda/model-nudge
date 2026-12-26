@@ -22,7 +22,7 @@ const aside = ['translation', [.7, 0, 0], [.7, 0, 0]], tall = ['scale', [1, 1.6,
 
 await finish(async () => {
   let page = await open(work);
-  let { text, rows, facts, shown, look, pixels, gap, compare, revive, several, held, lit } = helpers(page);
+  let { text, rows, facts, shown, look, pixels, gap, compare, revive, several, held, lit, scene } = helpers(page);
   const tick = id => page.click(`[data-id="${id}"] input`);
 
   // List and viewer
@@ -109,7 +109,7 @@ await finish(async () => {
   ok('floors are named after their files', first?.[1] === 'Planks' && second?.[1] === 'Oak crate', [first, second]);
   const grid = await pixels(); await page.select('#floor', first[0]); await sleep(700); const wood = await pixels(); await look('7-floor');
   ok('a picture covers the floor', differ(grid, wood) > 5, differ(grid, wood));
-  await page.click('#size', { count: 3 }); await page.type('#size', '3'); await sleep(300);
+  await scene(async () => { await page.click('#size', { count: 3 }); await page.type('#size', '3'); }); await sleep(300);
   ok('its size can be changed', differ(wood, await pixels()) > 1 && JSON.parse(await readFile(list, 'utf8'))[0].size === 3);
   await page.select('#floor', second[0]); await sleep(500); ok('a model can be the floor', differ(wood, await pixels()) > 5 && await page.$eval('#tile', e => e.hidden)); await look('7-floor-model');
   await page.select('#floor', first[0]); await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(700);
@@ -130,7 +130,7 @@ await finish(async () => {
   await page.setViewport({ width: 1440, height: 900 }); await page.select('#floor', await page.$$eval('#floor option', all => all.find(o => o.value.length === 16).value)); await sleep(400);
   ok('the whole toolbar shows', await page.$eval('#tools', e => e.scrollWidth <= e.clientWidth)); await look('8-sky-floor');
   await page.select('#floor', ''); await page.setViewport(null); await sleep(400);
-  await page.click('#power', { count: 3 }); await page.type('#power', '6'); await sleep(300);
+  await scene(async () => { await page.click('#power', { count: 3 }); await page.type('#power', '6'); }); await sleep(300);
   ok('its brightness can be changed', differ(dark, await pixels()) > 5 && JSON.parse(await readFile(book, 'utf8'))[0].power === 6); await look('8-sky-bright');
   await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(700);
   ok('the sky is remembered', await page.$eval('#light', e => e.value) === own[0][0] && differ(plain, await pixels()) > 5);
@@ -274,7 +274,7 @@ await finish(async () => {
   for (const light of ['dusk', 'studio']) { await page.select('#light', light); await sleep(300); gaps[light] = await gap(); }
   for (const channel of ['wire', 'final']) { await page.select('#channel', channel); await sleep(200); gaps[channel] = await gap(); }
   await page.select('#floor', second[0]); await sleep(700); gaps.floor = await gap(); await page.select('#floor', '');
-  await page.click('#person'); await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 460, box.y + 340, { steps: 6 }); await page.mouse.up(); await sleep(900); gaps.turned = await gap(); await page.click('#person');
+  await scene(() => page.click('#person')); await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 460, box.y + 340, { steps: 6 }); await page.mouse.up(); await sleep(900); gaps.turned = await gap(); await scene(() => page.click('#person'));
   await page.setViewport({ width: 1100, height: 700 }); await sleep(300); gaps.resized = await gap(); await page.setViewport(null); await sleep(300);
   ok('both halves share view, light, channel, floor and size', Object.values(gaps).every(g => g < .01), gaps);
   await revive(); ok('also after the graphics card started anew', await gap() < .01, await gap());

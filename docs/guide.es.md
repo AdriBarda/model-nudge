@@ -123,12 +123,13 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 
 ### Herramientas
 
-- **Light** cambia lo que ilumina el modelo: **Studio** (estudio), **Day** (día), **Dusk** (atardecer), **Dark** (oscuridad) o [la luz de tu juego](#7-mira-los-modelos-como-en-tu-juego).
+- **Scene** abre un menú con todo lo que rodea al modelo:
+  - **Light** cambia lo que lo ilumina: **Studio** (estudio), **Day** (día), **Dusk** (atardecer), **Dark** (oscuridad) o [la luz de tu juego](#7-mira-los-modelos-como-en-tu-juego).
+  - **Floor** muestra una cuadrícula o un suelo tuyo.
+  - **Scale figure** pone al lado una figura de 1,8 m de alto.
 - **Channel** muestra una sola textura, como **Normal** o **Roughness**, o la malla con **Wireframe**. **Shaded** es el modelo acabado.
-- **Floor** muestra una cuadrícula o un suelo tuyo.
 - **Turn** hace que la vista gire sin parar.
 - **Animate** reproduce su animación y la para. Si tiene varias, como andar y saludar, elige una en el menú de al lado y se reproduce. Solo salen si el modelo tiene alguna.
-- **Scale** pone al lado una figura de 1,8 m de alto.
 - **Compare** muestra a la izquierda la versión que enviaste y a la derecha la nueva, con una línea que puedes arrastrar. Los datos enseñan las dos cifras. Este botón solo sale si el modelo ha cambiado desde que lo enviaste, y [no con todos los formatos](reference.md#compare-before-and-after).
 - **Photo** muestra el modelo desde cuatro lados, para [hacerle una foto](#haz-una-foto-para-enseñarla).
 
@@ -140,7 +141,8 @@ Haz clic en el corazón de un modelo para tenerlo localizado, y en el corazón q
 
 1. Pulsa **Photo**. La vista se divide en frontal, trasera, derecha e izquierda.
 2. Haz zoom con la rueda y arrastra para mover el modelo. Los cuatro lados se mueven a la vez. **Frame** vuelve a empezar.
-3. Pulsa **Save photo**. Los cuatro lados se guardan en una sola imagen, con la luz, el canal y el suelo que ves. **Close** o <kbd>Esc</kbd> devuelven la vista normal.
+3. Elige con **Background** qué sale en la foto. Si está apagado, sale solo el modelo y el resto del PNG es transparente. Si está encendido, salen también el suelo, el fondo y el nombre de cada lado.
+4. Pulsa **Save photo**. Los cuatro lados se guardan en una sola imagen, con la luz y el canal que ves. **Close** o <kbd>Esc</kbd> devuelven la vista normal.
 
 Tus fotos están en **Photos**, debajo de la lista. Desde ahí puedes copiar una y pegarla en un chat o un correo, abrir su carpeta o borrarla. Haz clic en una foto para verla más grande. No tienen nada que ver con las reviews: tu agente no las recibe.
 
@@ -195,7 +197,7 @@ Un modelo puede verse bien con una luz neutra y mal en tu juego. Hay dos formas 
 
 **Deja que lo haga tu agente.** Es la forma más fiel, y tu agente necesita acceso al código del juego.
 
-1. Abre **Light** y elige **Look like my game…**. Así se copian unas instrucciones.
+1. Abre **Scene** y elige **Look like my game…** en **Light**. Así se copian unas instrucciones.
 2. Pégalas en el chat con tu agente.
 3. Deja la carpeta abierta en la app. El agente comprueba cada resultado y lo corrige.
 
@@ -203,8 +205,8 @@ Copia el cielo, el sol, la niebla, el suelo, los materiales y los colores de tu 
 
 **Usa tus propios archivos.** Es más rápido y menos exacto.
 
-- Para el cielo, abre **Light** y elige **Choose a sky…**. Tiene que ser una imagen de 360°, el doble de ancha que de alta. Los `.hdr` y `.exr` dan la mejor luz.
-- Para el suelo, abre **Floor** y elige **Choose a file…**. Puede ser un `.glb` con un trozo de terreno o una imagen que se repite.
+- Para el cielo, abre **Scene** y elige **Choose a sky…** en **Light**. Tiene que ser una imagen de 360°, el doble de ancha que de alta. Los `.hdr` y `.exr` dan la mejor luz.
+- Para el suelo, abre **Scene** y elige **Choose a file…** en **Floor**. Puede ser un `.glb` con un trozo de terreno o una imagen que se repite.
 
 La referencia explica [cómo exportar un cielo](reference.md#sky) desde Godot, Unity, Unreal y Blender.
 
@@ -287,6 +289,8 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.model-nudge`,
 **¿Esperar gasta tokens?** No, si tu agente ejecuta el comando en segundo plano. No hace nada hasta que el comando termina, y el comando solo mira unas tres veces por segundo si hay un archivo nuevo. En una prueba de un minuto en Windows usó cerca del 0,1 % de un núcleo del procesador y 4 MB de memoria.
 
 **¿Qué gasta tokens, entonces?** Leer cada review con sus imágenes, y el trabajo en los modelos.
+
+**¿Tengo que ordenar los modelos en carpetas?** No. Puedes tenerlos en carpetas o todos juntos, y moverlos cuando quieras. Cada modelo se lleva su candado, su corazón y sus notas. Si sus texturas son archivos aparte, muévelas con él.
 
 **¿Me llena el disco?** No. Para comparar versiones, la app guarda una copia de cada modelo que envías, con un máximo de 500 MB por carpeta. Las imágenes viejas las borra sola. Las que pide tu agente duran un día. Las fotos que haces tú se quedan hasta que las borres.
 

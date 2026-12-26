@@ -21,7 +21,12 @@ await finish(async () => {
 
   // Four sides
   const before = await pixels(), camera = await page.$eval('#canvas', c => [c.width, c.height]);
-  await page.click('#photo'); ok('the stage splits', !(await hidden('#sheet')) && !(await hidden('#shoot'))); const whole = await sides(); await look('1-four');
+  const kept4 = () => page.$eval('#backdrop', e => e.getAttribute('aria-pressed') === 'true'), menu = () => page.$eval('#scene', e => e.matches(':popover-open'));
+  await page.click('#photo'); ok('the stage splits', !(await hidden('#sheet')) && !(await hidden('#shoot'))); await sleep(300); await look('0-bare');
+  ok('without a background at first', !(await kept4()) && await page.$eval('#sheet canvas', c => c.getContext('2d').getImageData(c.width / 2 - 12, 12, 1, 1).data[3]) === 0);
+  await page.click('#scenes'); ok('the menu opens above the bar', await menu() && await page.evaluate(() => document.querySelector('#scene').getBoundingClientRect().bottom <= document.querySelector('#tools').getBoundingClientRect().top)); ok('without a floor to choose', await hidden('#under')); await look('0-menu');
+  await page.keyboard.press('Escape'); await sleep(200); ok('Escape closes the menu alone', !(await menu()) && !(await hidden('#sheet')));
+  await page.click('#backdrop'); ok('the background can stay', await kept4() && !(await hidden('#under'))); const whole = await sides(); await look('1-four');
   ok('into four different sides', [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3]].every(([a, b]) => differ(whole[a], whole[b]) > 1), [[0, 1], [0, 2], [2, 3]].map(([a, b]) => differ(whole[a], whole[b])));
   const box = await (await page.$('#sheet canvas')).boundingBox(), tools = await (await page.$('#tools')).boundingBox(); ok('above the tools', box.y + box.height <= tools.y, [box, tools]);
   await page.mouse.move(box.x + 100, box.y + 100); await page.mouse.wheel({ deltaY: -300 }); await sleep(700); const near = await sides(); ok('the wheel zooms all of them', near.every((s, i) => differ(s, whole[i]) > 1), near.map((s, i) => differ(s, whole[i]))); await look('2-near');
@@ -51,6 +56,12 @@ await finish(async () => {
   await page.keyboard.press('Delete'); await sleep(200); ok('no key deletes a model from here', !(await page.$eval('#sure', e => e.open))); await page.keyboard.press('Escape'); ok('Escape leaves', await hidden('#photos'));
   await page.click('#album'); ok('the next time it knows', await until(async () => (await cards()).join() === 'desk_lamp-2.png'), await cards()); await sleep(300); allow.console = null; await page.click(row('oak_crate.glb')); ok('picking a model leaves too', await hidden('#photos')); await shown();
   await page.reload(); await page.waitForSelector('.row'); ok('they are there the next time', await count() === '1');
+
+  // Only the model
+  await page.click(row('desk_lamp.glb')); await until(async () => (await facts())[0] === '7,824'); await page.click('#photo'); ok('the choice of a background is remembered', await kept4()); await page.click('#backdrop'); await sleep(300); await page.click('#shoot'); await until(async () => await count() === '2');
+  const alone = (await sides(await url('desk_lamp.png'))).map(s => s.filter((_, i) => i % 4 === 3)), rim = s => s.filter((_, i) => i < 48 || i >= 48 * 47 || i % 48 === 0 || i % 48 === 47);
+  ok('nothing is around the model', alone.every(s => rim(s).every(a => a === 0)), alone.map(s => Math.max(...rim(s)))); ok('but the model is there', alone.every(s => s.some(a => a === 255)), alone.map(s => Math.max(...s)));
+  await page.click('#album'); await sleep(500); await look('7-bare-album'); await page.keyboard.press('Escape'); await page.click('#photo');
 
   // The window only reaches photos
   const call = (cmd, args) => page.evaluate((c, a) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', e => String(e)), cmd, args); await writeFile(join(temp, 'secret.png'), 'x');

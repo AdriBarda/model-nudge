@@ -35,11 +35,15 @@ impl Project {
 
     /// The project that a model belongs to, and its id there. The app must have opened it once.
     pub fn of(file: &Path) -> Result<(Project, String)> {
-        let real = file.canonicalize().map_err(|e| Error::Io(file.into(), e))?;
+        let real = match file.canonicalize() {
+            Ok(real) => real,
+            Err(e) => return Project::of_moved(file).ok_or_else(|| Error::Io(file.into(), e)),
+        };
         // Somebody may have opened a folder inside the project on its own once. The one that sent the model last is meant.
         let homes = real.ancestors().skip(1).filter(|d| [STATE, OLD_STATE].iter().any(|s| d.join(s).is_dir()));
         let sent = homes.filter_map(|d| {
             let project = Project::open(d).ok()?;
+            project.catch_up();
             let id = project.id_of(file).ok()?;
             Some((project.lasts().get(&id)?.sent, project, id))
         });
@@ -52,6 +56,18 @@ impl Project {
         }
         let id = project.id_of(file)?;
         Ok((project, id))
+    }
+
+    /// The same for a path that a model had before the user moved it.
+    fn of_moved(file: &Path) -> Option<(Project, String)> {
+        let full = std::path::absolute(file).ok()?;
+        full.ancestors().skip(1).filter(|d| [STATE, OLD_STATE].iter().any(|s| d.join(s).is_dir())).find_map(|d| {
+            let project = Project::open(&d.canonicalize().ok()?).ok()?;
+            project.catch_up();
+            let short = full.strip_prefix(d.join(&project.settings.models).components().collect::<PathBuf>()).ok()?;
+            let id = project.went(&short.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("/"))?;
+            Some((project, id))
+        })
     }
 
     fn id_of(&self, file: &Path) -> Result<String> {

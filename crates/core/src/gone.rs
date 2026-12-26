@@ -48,11 +48,18 @@ impl Project {
 
     /// Take models out of the reviews that nobody has taken yet.
     fn withdraw(&self, ids: &[&str]) -> Result<()> {
-        for file in self.waiting()? {
-            let Ok(Some(mut review)) = read_json::<Review>(&file) else { continue };
+        self.amend(|review| {
             let count = review.items.len();
             review.items.retain(|i| !ids.contains(&i.id.as_str()));
-            if review.items.len() == count {
+            review.items.len() != count
+        })
+    }
+
+    /// Change the reviews that nobody has taken yet. `change` answers whether it did anything. A review without models goes.
+    pub(crate) fn amend(&self, change: impl Fn(&mut Review) -> bool) -> Result<()> {
+        for file in self.waiting()? {
+            let Ok(Some(mut review)) = read_json::<Review>(&file) else { continue };
+            if !change(&mut review) {
                 continue;
             }
             let mine = file.with_extension("edit");

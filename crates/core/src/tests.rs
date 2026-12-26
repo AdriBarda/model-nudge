@@ -825,3 +825,144 @@ fn a_look_is_read_with_its_shaders() {
     assert!(f.open().look().unwrap_err().to_string().contains("is missing"));
     assert!(f.open().models().is_ok());
 }
+
+/// Moves a file as a file manager does, which leaves its date alone.
+fn shift(f: &Folder, from: &str, to: &str) {
+    let to = f.0.join(to);
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    fs::rename(f.0.join(from), to).unwrap();
+}
+
+fn catch(f: &Folder) -> (Project, BTreeMap<String, String>) {
+    let p = f.open();
+    let moved = p.follow(&p.models().unwrap()).unwrap();
+    (p, moved)
+}
+
+fn set(ids: &[&str]) -> BTreeSet<String> {
+    ids.iter().map(|i| i.to_string()).collect()
+}
+
+#[test]
+fn what_is_known_about_a_model_goes_where_its_file_goes() {
+    let f = Folder::new();
+    f.put("oak.glb", "oak").put("lamp.glb", "lamp").put("barrel.glb", "barrel").put("stool.glb", "stool");
+    let (p, _) = catch(&f);
+    p.set_final(["oak.glb"], true).unwrap();
+    p.set_favourite(["oak.glb", "lamp.glb"], true).unwrap();
+    p.send(vec![item("lamp.glb", "taller")], vec![None]).unwrap();
+    p.hand_over(["lamp.glb"]);
+    p.take().unwrap();
+    p.send(vec![item("barrel.glb", "rounder")], vec![None]).unwrap();
+    p.finish("lamp.glb").unwrap();
+    p.write_thumb(&p.model("stool.glb").unwrap(), b"\x89PNG").unwrap();
+    let taken = |p: &Project| before::files(&p.state("done")).next().unwrap().metadata().unwrap().modified().unwrap();
+    let when = taken(&p);
+
+    for name in ["oak", "lamp", "barrel", "stool"] {
+        shift(&f, &format!("{name}.glb"), &format!("props/wood/{name}.glb"));
+    }
+    let (p, moved) = catch(&f);
+    assert_eq!(moved["oak.glb"], "props/wood/oak.glb");
+    assert_eq!(moved.len(), 4);
+    assert_eq!(p.finals().unwrap(), set(&["props/wood/oak.glb"]));
+    assert_eq!(p.favourites().unwrap(), set(&["props/wood/lamp.glb", "props/wood/oak.glb"]));
+    assert_eq!(p.ready(), ["props/wood/lamp.glb"]);
+    assert!(p.read_thumb(&p.model("props/wood/stool.glb").unwrap()).is_some());
+    assert_eq!(taken(&p), when);
+    f.put("props/wood/lamp.glb", "a taller lamp");
+    p.tidy(&p.models().unwrap());
+    assert_eq!(p.read_before("props/wood/lamp.glb").unwrap(), b"lamp");
+    assert_eq!(p.take().unwrap()[0].items[0].id, "props/wood/barrel.glb");
+
+    // And out of the folders again, all in one pile.
+    for name in ["oak", "lamp", "barrel", "stool"] {
+        shift(&f, &format!("props/wood/{name}.glb"), &format!("{name}.glb"));
+    }
+    let (p, moved) = catch(&f);
+    assert_eq!(p.finals().unwrap(), set(&["oak.glb"]));
+    assert_eq!(p.favourites().unwrap(), set(&["lamp.glb", "oak.glb"]));
+    assert_eq!(moved["props/wood/oak.glb"], "oak.glb");
+    assert!(!moved.contains_key("oak.glb"));
+}
+
+#[test]
+fn models_that_moved_before_anybody_kept_count_are_found_by_name() {
+    let f = Folder::new();
+    f.put("a.glb", "a").put("b.glb", "b");
+    f.open().set_final(["a.glb"], true).unwrap();
+    f.open().set_favourite(["b.glb"], true).unwrap();
+    shift(&f, "a.glb", "one/a.glb");
+    shift(&f, "b.glb", "one/b.glb");
+    f.put("two/b.glb", "another b");
+    let (p, _) = catch(&f);
+    assert_eq!(p.finals().unwrap(), set(&["one/a.glb"]));
+    assert_eq!(p.favourites().unwrap(), set(&["b.glb"])); // it could be either
+}
+
+#[test]
+fn a_model_is_not_taken_for_another_one() {
+    let f = Folder::new();
+    f.put("cat/model.glb", "cat").put("dog/model.glb", "a dog").put("cow/model.glb", "the cow");
+    let (p, _) = catch(&f);
+    p.set_final(["cat/model.glb", "dog/model.glb"], true).unwrap();
+    // One that was there all the time does not become the one that is gone.
+    fs::remove_file(f.0.join("cat/model.glb")).unwrap();
+    let (p, moved) = catch(&f);
+    assert!(moved.is_empty());
+    assert_eq!(p.finals().unwrap(), set(&["cat/model.glb", "dog/model.glb"]));
+    // The folder around them tells files with the same name apart, even when they change at the same time.
+    f.put("pets/dog/model.glb", "a new dog").put("pets/cow/model.glb", "a new cow");
+    fs::remove_dir_all(f.0.join("dog")).unwrap();
+    fs::remove_dir_all(f.0.join("cow")).unwrap();
+    let (p, moved) = catch(&f);
+    assert_eq!(moved["cow/model.glb"], "pets/cow/model.glb");
+    assert_eq!(p.finals().unwrap(), set(&["cat/model.glb", "pets/dog/model.glb"]));
+}
+
+#[test]
+fn models_are_followed_when_they_are_copied_first_or_renamed() {
+    let f = Folder::new();
+    f.put("a.glb", "a").put("b.glb", "bb");
+    let (p, _) = catch(&f);
+    p.set_final(["a.glb", "b.glb"], true).unwrap();
+    fs::create_dir_all(f.0.join("new")).unwrap();
+    fs::copy(f.0.join("a.glb"), f.0.join("new/a.glb")).unwrap();
+    let when = f.0.join("a.glb").metadata().unwrap().modified().unwrap();
+    fs::File::options().append(true).open(f.0.join("new/a.glb")).unwrap().set_modified(when).unwrap(); // only Windows copies it too
+    let (p, moved) = catch(&f);
+    assert!(moved.is_empty());
+    assert_eq!(p.finals().unwrap(), set(&["a.glb", "b.glb"]));
+    fs::remove_file(f.0.join("a.glb")).unwrap();
+    shift(&f, "b.glb", "new/better_name.glb");
+    let (p, _) = catch(&f);
+    assert_eq!(p.finals().unwrap(), set(&["new/a.glb", "new/better_name.glb"]));
+}
+
+#[test]
+fn an_agent_finds_a_model_that_moved_while_it_worked() {
+    let f = Folder::new();
+    f.put("art/oak.glb", "oak").put(SETTINGS, r#"{"models":"art"}"#);
+    let (p, _) = catch(&f);
+    p.send(vec![item("oak.glb", "taller")], vec![None]).unwrap();
+    p.take().unwrap();
+    let old = f.0.join("art/oak.glb");
+    shift(&f, "art/oak.glb", "art/trees/oak.glb");
+    let (p, id) = Project::of(&old).unwrap(); // nobody has looked since
+    assert_eq!(id, "trees/oak.glb");
+    assert!(!p.finish(&id).unwrap());
+    assert!(Project::of(&f.0.join("art/elm.glb")).is_err());
+    // The agent saves it where it was.
+    f.put("art/oak.glb", "a taller oak");
+    let (p, _) = catch(&f);
+    assert_eq!(Project::of(&old).unwrap().1, "oak.glb");
+    assert_eq!(p.went("oak.glb").as_deref(), Some("trees/oak.glb"));
+    assert_eq!(p.went("trees/oak.glb"), None);
+}
+
+#[test]
+fn agents_hear_that_models_have_a_place() {
+    let p = Folder::new().open();
+    assert!(p.guide("model-nudge").contains("leave no second copy"));
+    assert!(p.help("model-nudge").contains("Save it at the path that the review gives"));
+}

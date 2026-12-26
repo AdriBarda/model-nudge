@@ -100,6 +100,17 @@ impl Project {
         }
     }
 
+    /// Models have moved. `names` are the hashes of their old ids, each with that of the new one.
+    pub(crate) fn rename_befores(&self, names: &BTreeMap<String, String>) {
+        let all = self.copies();
+        for copy in &all {
+            let (Some(new), Some(file)) = (names.get(&copy.model), copy.path.file_name().and_then(|n| n.to_str())) else { continue };
+            if !all.iter().any(|c| c.model == *new) {
+                let _ = fs::rename(&copy.path, copy.path.with_file_name(file.replacen(&copy.model, new, 1)));
+            }
+        }
+    }
+
     pub(crate) fn trim(&self, room: u64) {
         let mut all = self.copies();
         all.sort_by_key(|c| std::cmp::Reverse(c.copied));

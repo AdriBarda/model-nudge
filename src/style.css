@@ -129,6 +129,7 @@ main:has(canvas:focus-visible) { outline: 2px solid var(--focus); }
 #line span:last-child { left: 24px; }
 #sheet { position: absolute; inset: 0; background: var(--ground); }
 #sheet canvas { height: calc(100% - var(--foot)); cursor: grab; }
+#sheet.bare canvas { background: conic-gradient(var(--raised) 25%, var(--ground) 0 50%, var(--raised) 0 75%, var(--ground) 0) 0 0 / 24px 24px; }   /* see-through */
 #sheet canvas:active { cursor: grabbing; }
 #sheet::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #sheet.flash::after { animation: flash .35s ease-out; }
@@ -140,10 +141,14 @@ main:has(canvas:focus-visible) { outline: 2px solid var(--focus); }
 #tools select { font-size: 14px; color: var(--text); }
 #tools select { max-width: 130px; text-overflow: ellipsis; field-sizing: content; }   /* as wide as what is chosen, so that everything fits in one line */
 #tools button { padding-inline: 8px; }
-#tools:has(#clip:not([hidden])):has(#compare:not([hidden])) label { gap: 0; padding-left: 0; font-size: 0; }   /* with everything there, only the words give way */
-#tools .number { width: 56px; min-height: 32px; padding: 4px 8px; font-size: 14px; color: var(--text); background: var(--raised); border: 0; border-radius: var(--round); appearance: textfield; }
-#tools .number::-webkit-inner-spin-button { display: none; }
 #tools > i { align-self: stretch; width: 1px; margin: 6px 4px; background: var(--line); }
+#tools:has(+ #scene:popover-open) #scenes { background: var(--hover); }
+#scene { inset: auto; width: 280px; margin: 0; padding: 12px 12px 12px 16px; border: 0; border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: var(--lift); }
+#scene:popover-open, #under { display: grid; gap: 4px; }
+#scene label { display: grid; grid-template-columns: minmax(0, 1fr) 152px; align-items: center; min-height: 32px; font-size: 12px; color: var(--muted); }
+#scene select, #scene .number { width: 100%; font-size: 14px; color: var(--text); text-overflow: ellipsis; }
+#scene .number { min-height: 32px; padding: 4px 10px; background: var(--raised); border: 0; border-radius: var(--round); appearance: textfield; }
+#scene .number::-webkit-inner-spin-button { display: none; }
 
 /* Photos */
 #photos { position: fixed; inset: 0 0 0 280px; z-index: 1; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; min-height: 0; padding: 20px 16px 0; background: var(--ground); }

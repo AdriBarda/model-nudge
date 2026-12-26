@@ -449,13 +449,14 @@ $('line').addEventListener('wheel', e => $('canvas').dispatchEvent(new WheelEven
 // ---- photos
 
 const sheet = new Sheet($('sheet'), view);
+sheet.bare = !localStorage.getItem('photo:background');
 
 /** Split the stage into four sides of the model, or go back to the usual view. */
 function frameFour(on: boolean) {
   if (on === sheet.on) return;
   if (on) sheet.open(); else sheet.end();
   nameFour();
-  button('shoot').hidden = !on;
+  button('shoot').hidden = button('backdrop').hidden = !on;
   button('turn').hidden = on;
   drawCompare();
   fitStage();
@@ -463,8 +464,15 @@ function frameFour(on: boolean) {
 function nameFour() {
   button('photo').textContent = sheet.on ? 'Close' : 'Photo';
   button('photo').title = sheet.on ? 'Back to the usual view (Esc)' : 'Front, back, right and left at once, to take a photo';
+  press('backdrop', !sheet.bare);
+  $('under').hidden = sheet.on && sheet.bare;   // nothing of it would show
 }
 nameFour();
+button('backdrop').onclick = () => {
+  sheet.bare = !sheet.bare;
+  localStorage.setItem('photo:background', sheet.bare ? '' : '1');
+  nameFour();
+};
 button('photo').onclick = () => frameFour(!sheet.on && !!onScreen);
 button('shoot').onclick = async () => {
   if (!onScreen || !$('trouble').hidden) return;
@@ -745,12 +753,15 @@ function enter(f: Folder) {
   $('project').textContent = f.title;
   $('project').title = f.root;
   if (other) { drafts = new Drafts(f.root); pictures.clear(); others.clear(); current = onScreen = null; search.value = ''; press('liked', liked = false); say(''); openAlbum(false); }
+  const here = new Set(f.models.map(m => m.id)), went = (id = '') => here.has(id) ? id : f.moved[id] ?? id;
+  drafts.follow(f.moved, here);
+  for (const id of [...others]) { others.delete(id); others.add(went(id)); }
   drawList();
   drawAlbum();
   drawStatus(f);
   if (other) void lay(floor()?.id ?? null);
   if (fresh) void dress(); else { drawFloor(); drawTools(); }
-  const now = f.models.find(m => m.id === current?.id);
+  const now = f.models.find(m => m.id === went(current?.id));
   if (!now) { const next = chosen()[0] ?? f.models.find(m => m.id === after.find(id => f.models.some(x => x.id === id))) ?? f.models[0]; if (next) { others.delete(next.id); void show(next); } else clearScreen(); }
   else if (key(now) !== key(current!)) void show(now, true);
   else { current = now; drawPanel(); }
@@ -918,8 +929,16 @@ $('channel').onchange = () => view.setChannel($<HTMLSelectElement>('channel').va
 button('turn').onclick = () => press('turn', view.turning = !view.turning);
 button('play').onclick = () => press('play', view.playing = !view.playing);
 act.onchange = () => { view.clip = Number(act.value); press('play', view.playing = true); };
-button('person').onclick = () => press('person', view.person = !view.person);
+$('person').onchange = () => { view.person = $<HTMLInputElement>('person').checked; };
 button('frame').onclick = () => { if (sheet.on) sheet.fit(); else view.frame(); };
+
+// What surrounds the model has a menu of its own, above the bar.
+const scene = $('scene');
+scene.addEventListener('beforetoggle', () => {
+  const { left, top } = $('tools').getBoundingClientRect();
+  Object.assign(scene.style, { left: `${left}px`, bottom: `${innerHeight - top + 8}px` });
+});
+addEventListener('resize', () => scene.hidePopover());
 
 // ---- notes
 
@@ -956,6 +975,7 @@ addEventListener('keydown', e => {
   if (e.key === 'f') button('frame').click();
   if (e.key === 'h' && !e.repeat) void favour(chosen());
   if (e.key === 'Delete' && !e.repeat) void remove(chosen());
+  if (e.key === 'Escape' && scene.matches(':popover-open')) return;   // it closes that
   if (e.key === 'Escape' && sheet.on) frameFour(false);
   else if (e.key === 'Escape' && current) choose([current]);
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
