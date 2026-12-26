@@ -220,6 +220,12 @@ fn a_photo_brings_one_of_each_side() {
     assert_eq!(p.keep_photo("oak.glb", PNG, &four).unwrap(), "oak.png");
     assert_eq!(names(), ["oak-back.png", "oak-front.png", "oak-left.png", "oak-right.png", "oak.png"]);
     assert_eq!(p.photos().iter().find(|p| p.name == "oak-front.png").unwrap().title, "Oak front");
+    let when = SystemTime::now();
+    for name in names() {
+        fs::File::options().append(true).open(p.photo(&name).unwrap()).unwrap().set_modified(when).unwrap();
+    }
+    let album: Vec<_> = p.photos().into_iter().map(|p| p.name).collect();
+    assert_eq!(album, ["oak.png", "oak-front.png", "oak-back.png", "oak-right.png", "oak-left.png"], "also when they are equally old");
     // One that is left over keeps its number, so nothing is written over and those of one photo belong together.
     for name in ["oak.png", "oak-back.png", "oak-left.png", "oak-right.png"] {
         std::fs::remove_file(p.photo(name).unwrap()).unwrap();

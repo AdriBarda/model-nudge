@@ -22,14 +22,16 @@ pub struct Photo {
 }
 
 impl Project {
-    /// All photos, the newest first.
+    /// All photos, the newest first. Those that were taken together start with the one that has all sides.
     pub fn photos(&self) -> Vec<Photo> {
         let read = |p: PathBuf| {
             let (name, meta) = (p.file_name()?.to_str()?.to_string(), p.metadata().ok()?);
             Some(Photo { title: title_of(stem(&name)), path: format!("{}/photos/{name}", self.state), name, bytes: meta.len(), taken: changed(&meta) })
         };
         let mut all: Vec<_> = files(&self.state("photos")).filter(|p| ending(p) == "png").filter_map(read).collect();
-        all.sort_by(|a, b| b.taken.cmp(&a.taken).then_with(|| a.name.cmp(&b.name)));
+        // Several can be written within the same millisecond.
+        let side = |p: &Photo| ["front", "back", "right", "left"].iter().position(|s| stem(&p.name).ends_with(&format!("-{s}"))).map_or(0, |i| i + 1);
+        all.sort_by(|a, b| b.taken.cmp(&a.taken).then_with(|| side(a).cmp(&side(b))).then_with(|| a.name.cmp(&b.name)));
         all
     }
 

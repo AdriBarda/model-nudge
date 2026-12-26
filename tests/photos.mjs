@@ -68,5 +68,7 @@ await finish(async () => {
   // The window only reaches photos
   const call = (cmd, args) => page.evaluate((c, a) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', e => String(e)), cmd, args); await writeFile(join(temp, 'secret.png'), 'x');
   for (const name of ['../../../secret.png', '../final.json', join(temp, 'secret.png'), '', '.']) for (const cmd of ['delete_photo', 'show_photo']) ok(`${cmd} refuses "${name}"`, /There is no photo/.test(await call(cmd, { name })));
-  ok('and only keeps pictures', /not a PNG/.test(await call('keep_photo', { id: 'props/oak_crate.glb', image: 'data:image/png;base64,eA==' })));
+  const png = 'data:image/png;base64,iVBORw0KGgo=', keep = (image, sides) => call('keep_photo', { id: 'props/oak_crate.glb', image, sides }), held = (await readdir(shelf)).length;
+  for (const [image, sides, why] of [['data:image/png;base64,eA==', [], /not a PNG/], [png, [['front', 'data:image/png;base64,eA==']], /not a PNG/], [png, [['../../up', png]], /not a side/]]) { const said = await keep(image, sides); ok(`only pictures of a side are kept: ${why}`, why.test(said), said); }
+  ok('and nothing is left of the others', (await readdir(shelf)).length === held);
 }, () => { if (out) console.log(`pictures in ${out}`); });
