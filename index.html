@@ -16,9 +16,25 @@
       <input id="search" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" spellcheck="false">
       <button id="liked" aria-label="Only favourites" title="Only favourites" aria-pressed="false"><i class="heart on"></i></button>
     </div>
+    <fieldset id="sorted" class="switch" hidden>
+      <legend>Sort the models by</legend>
+      <label><input type="radio" name="sorted" value="folders"><span>Folders</span></label>
+      <label title="The groups in the settings of this folder"><input type="radio" name="sorted" value="groups"><span>Groups</span></label>
+    </fieldset>
     <button id="work" title="Go to it" hidden><span></span><small></small><progress aria-label="Finished models"></progress></button>
     <button id="ready" title="Go to the next one" hidden></button>
     <div id="list"></div>
+    <div id="several" role="toolbar" aria-label="Selected models" hidden>
+      <p id="count" role="status"></p>
+      <button id="none" class="plain" title="Keep only the one on screen (Esc)">Clear</button>
+      <div>
+        <button id="like" aria-label="Favourites" title="Add to or remove from favourites (H)"><i class="heart"></i></button>
+        <button id="lock">Lock</button>
+        <button id="unlock">Unlock</button>
+        <button id="drop">Delete</button>
+      </div>
+    </div>
+    <button id="album" title="Photos of the models" aria-pressed="false"><span>Photos</span><small></small></button>
     <fieldset id="theme" class="switch">
       <legend>Theme</legend>
       <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
@@ -32,6 +48,7 @@
     <div id="split" hidden>
       <div id="line" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100"><span>Before</span><span>After</span></div>
     </div>
+    <div id="sheet" hidden><canvas aria-label="The model from the front, the back, the right and the left"></canvas></div>
     <p id="trouble" role="alert" hidden></p>
     <div id="tools" role="toolbar" aria-label="View">
       <label title="What lights the model and stands behind it">Light <select id="light"></select></label>
@@ -42,9 +59,12 @@
       <i></i>
       <button id="turn" class="plain" aria-pressed="false">Turn</button>
       <button id="play" class="plain" aria-pressed="false" hidden>Animate</button>
+      <select id="clip" aria-label="Animation" title="Choose an animation to play it" hidden></select>
       <button id="person" class="plain" aria-pressed="false" title="A figure 1.8 m tall">Scale</button>
       <button id="frame" class="plain" title="Show the whole model (F)">Frame</button>
       <button id="compare" class="plain" aria-pressed="false" title="Next to the version you last sent" hidden>Compare</button>
+      <button id="shoot" class="strong" title="Wheel zooms, dragging moves" hidden>Save photo</button>
+      <button id="photo" class="plain">Photo</button>
     </div>
   </main>
 
@@ -53,8 +73,11 @@
       <h2 id="title"></h2>
       <p id="file"></p>
       <dl id="facts"></dl>
-      <p id="locked"><i class="lock"></i>Final. It stays out of reviews.</p>
-      <button id="final" title="Hold Ctrl or Shift and click in the list to choose several models"></button>
+      <p id="locked"><i class="lock"></i>Locked as final. It stays out of reviews.</p>
+      <div id="fate" title="Hold Ctrl or Shift and click in the list to select several models">
+        <button id="final"></button>
+        <button id="delete">Delete</button>
+      </div>
       <button id="swap" hidden></button>
     </section>
     <section id="write">
@@ -75,6 +98,23 @@
       <p id="said" role="status"></p>
     </section>
   </aside>
+
+  <section id="photos" aria-label="Photos" hidden>
+    <header>
+      <h2>Photos</h2>
+      <p id="told" role="status"></p>
+      <button id="leave">Back to the model</button>
+    </header>
+    <div></div>
+  </section>
+
+  <dialog id="sure" aria-labelledby="ask">
+    <h2 id="ask"></h2>
+    <ul></ul>
+    <p></p>
+    <div><button id="stay">Cancel</button><button id="sink" class="strong">Delete</button></div>
+  </dialog>
+  <div id="tip" role="tooltip" hidden></div>
 
   <div id="welcome">
     <h2>Review a folder of 3D models</h2>

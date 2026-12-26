@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::before::{files, MONTH};
 use crate::floors::ending;
 use crate::formats::stem;
-use crate::{hash, now, plain, read_json, refuse, write_json, Error, Model, Project, Result, Review, View};
+use crate::{hash, now, plain, read_json, refuse, write_json, Error, Model, Project, Result, Review, View, OLD_STATE, STATE};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Notice {
@@ -36,6 +36,16 @@ impl Project {
     /// The project that a model belongs to, and its id there. The app must have opened it once.
     pub fn of(file: &Path) -> Result<(Project, String)> {
         let real = file.canonicalize().map_err(|e| Error::Io(file.into(), e))?;
+        // Somebody may have opened a folder inside the project on its own once. The one that sent the model last is meant.
+        let homes = real.ancestors().skip(1).filter(|d| [STATE, OLD_STATE].iter().any(|s| d.join(s).is_dir()));
+        let sent = homes.filter_map(|d| {
+            let project = Project::open(d).ok()?;
+            let id = project.id_of(file).ok()?;
+            Some((project.lasts().get(&id)?.sent, project, id))
+        });
+        if let Some((_, project, id)) = sent.max_by_key(|(sent, ..)| *sent) {
+            return Ok((project, id));
+        }
         let project = Project::find(real.parent().unwrap_or(&real))?;
         if !project.state("").is_dir() {
             return refuse(format!("{} is not in a folder that was opened in Model Nudge", file.display()));

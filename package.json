@@ -12,6 +12,8 @@
     "test:agent": "node tests/agent.mjs",
     "test:formats": "node tests/formats.mjs",
     "test:look": "node tests/look.mjs",
+    "test:list": "node tests/list.mjs",
+    "test:photos": "node tests/photos.mjs",
     "web:dev": "vite",
     "web:build": "tsc && vite build",
     "tauri": "tauri"

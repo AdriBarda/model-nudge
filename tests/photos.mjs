@@ -1,0 +1,59 @@
+// Drives the photos of the real window on Windows: four sides at once, and the album.
+// Build first: npm run build. Then: npm run test:photos [folder for pictures]
+import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { allow, bin, differ, finish, helpers, ok, open, out, root, sleep, temp, until } from './window.mjs';
+
+const work = join(temp, 'Shop models'), shelf = join(work, '.model-nudge/photos');
+await cp(join(root, 'examples'), work, { recursive: true, filter: f => !/[\\/]\.[^\\/]*$/.test(f) });
+
+await finish(async () => {
+  const page = await open(work), { text, shown, look, pixels, facts } = helpers(page), row = name => `[data-id$="${name}"] button`;
+  /** A small copy of one of the four sides, 0 to 3, on screen or in a picture. */
+  const side = (i, url) => page.evaluate(async (i, url) => {
+    const from = url ? new Image() : document.querySelector('#sheet canvas'); if (url) { from.src = url; await from.decode(); }
+    const s = document.createElement('canvas'), w = (url ? from.naturalWidth : from.width) / 2, h = (url ? from.naturalHeight : from.height) / 2; s.width = s.height = 48;
+    const x = s.getContext('2d'); x.drawImage(from, i % 2 * w, (i >> 1) * h, w, h, 0, 0, 48, 48); return [...x.getImageData(0, 0, 48, 48).data];
+  }, i, url);
+  const sides = async url => { await sleep(url ? 0 : 250); return Promise.all([0, 1, 2, 3].map(i => side(i, url))); };
+  const url = async name => `data:image/png;base64,${await readFile(join(shelf, name), 'base64')}`, hidden = s => page.$eval(s, e => e.hidden), count = () => page.$eval('#album small', e => e.textContent);
+  await page.waitForSelector('.row'); await shown(); await sleep(300);
+
+  // Four sides
+  const before = await pixels(), camera = await page.$eval('#canvas', c => [c.width, c.height]);
+  await page.click('#photo'); ok('the stage splits', !(await hidden('#sheet')) && !(await hidden('#shoot'))); const whole = await sides(); await look('1-four');
+  ok('into four different sides', [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3]].every(([a, b]) => differ(whole[a], whole[b]) > 1), [[0, 1], [0, 2], [2, 3]].map(([a, b]) => differ(whole[a], whole[b])));
+  const box = await (await page.$('#sheet canvas')).boundingBox(), tools = await (await page.$('#tools')).boundingBox(); ok('above the tools', box.y + box.height <= tools.y, [box, tools]);
+  await page.mouse.move(box.x + 100, box.y + 100); await page.mouse.wheel({ deltaY: -300 }); await sleep(700); const near = await sides(); ok('the wheel zooms all of them', near.every((s, i) => differ(s, whole[i]) > 1), near.map((s, i) => differ(s, whole[i]))); await look('2-near');
+  await page.mouse.down(); await page.mouse.move(box.x + 100, box.y + 180, { steps: 4 }); await page.mouse.up(); const down = await sides(); ok('dragging one moves all of them', down.every((s, i) => differ(s, near[i]) > 1), down.map((s, i) => differ(s, near[i]))); await look('3-moved');
+
+  // A photo is what the screen shows
+  await page.click('#shoot'); ok('it is saved', await until(async () => await count() === '1') && (await readdir(shelf)).join() === 'desk_lamp.png', await readdir(shelf).catch(e => e.message));
+  const kept = await sides(await url('desk_lamp.png')), same = kept.map((s, i) => differ(s, down[i])); ok('as on screen', same.every(d => d < 3), same); ok('and large', await page.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); return Math.max(i.naturalWidth, i.naturalHeight); }, await url('desk_lamp.png')) === 2560);
+  await page.click('#frame'); const again = await sides(); ok('Frame shows the whole model again', again.every((s, i) => differ(s, whole[i]) < .5), again.map((s, i) => differ(s, whole[i])));
+  await page.click('#shoot'); await until(async () => await count() === '2'); ok('the next one gets a number', (await readdir(shelf)).sort().join() === 'desk_lamp-2.png,desk_lamp.png');
+  await page.select('#channel', 'normal'); const blue = await sides(); ok('the channel changes in all of them', blue.every((s, i) => differ(s, again[i]) > 1)); await page.select('#channel', 'final');
+  await page.click('#theme input[value=light] + span'); await sleep(300); await look('4-light'); await page.click('#theme input[value=auto] + span');
+  await page.click(row('oak_crate.glb')); await until(async () => (await facts())[0] === '4,584'); const crate = await sides(); ok('another model shows its sides', crate.every((s, i) => differ(s, again[i]) > 1)); await page.click('#shoot'); ok('and has photos of its own', await until(async () => (await readdir(shelf)).includes('oak_crate.png'))); await until(async () => await count() === '3');
+  await page.click(row('desk_lamp.glb')); await until(async () => (await facts())[0] === '7,824'); await page.focus('#photo'); await page.keyboard.press('Escape'); await sleep(400); ok('Escape goes back to the usual view', await hidden('#sheet') && await hidden('#shoot') && differ(before, await pixels()) < .5 && (await page.$eval('#canvas', c => [c.width, c.height])).join() === camera.join(), differ(before, await pixels()));
+
+  // The album
+  await page.click('#album'); const cards = () => page.$$eval('#photos figure', all => all.map(f => f.dataset.name)); ok('the album has all of them, the newest first', (await cards()).join() === 'oak_crate.png,desk_lamp-2.png,desk_lamp.png', await cards());
+  ok('with their pictures', await until(() => page.$$eval('#photos img', all => all.every(i => i.complete && i.naturalWidth > 1000)))); await look('5-album');
+  const place = await page.$eval('#photos', e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right - innerWidth, r.bottom - innerHeight]; }); ok('next to the list', place.join() === '280,0,0,0', place);
+  await page.click('figure > button'); ok('one can be seen larger', (await page.$$('figure.large')).length === 1); await look('6-large'); await page.click('figure > button');
+  await page.evaluate(() => { navigator.clipboard.write = async ([item]) => { const b = await item.getType('image/png'); window.copied = [b.type, (await createImageBitmap(b)).width]; }; });   // leave the real one alone
+  const press = (name, what) => page.evaluate((name, what) => [...document.querySelector(`figure[data-name="${name}"]`).querySelectorAll('div button')].find(b => b.textContent === what).click(), name, what);
+  await press('desk_lamp-2.png', 'Copy'); ok('one can be copied', await until(async () => /on the clipboard/.test(await text('#told'))) && (await page.evaluate(() => window.copied))[0] === 'image/png', await text('#told'));
+  ok('each has its folder', await page.$$eval('figure', all => all.every(f => [...f.querySelectorAll(':scope > div button')].map(b => b.textContent).join() === 'Copy,Open folder,Delete')));
+  await press('desk_lamp.png', 'Delete'); ok('one can be deleted', await until(async () => (await cards()).join() === 'oak_crate.png,desk_lamp-2.png') && (await readdir(bin)).join() === 'desk_lamp.png' && await count() === '2', await cards());
+  allow.console = []; allow.words = /404/; await rm(join(shelf, 'oak_crate.png')); await press('oak_crate.png', 'Copy'); ok('one that is gone is explained', await until(async () => /Not copied/.test(await text('#told'))), await text('#told'));
+  await page.keyboard.press('Delete'); await sleep(200); ok('no key deletes a model from here', !(await page.$eval('#sure', e => e.open))); await page.keyboard.press('Escape'); ok('Escape leaves', await hidden('#photos'));
+  await page.click('#album'); ok('the next time it knows', await until(async () => (await cards()).join() === 'desk_lamp-2.png'), await cards()); await sleep(300); allow.console = null; await page.click(row('oak_crate.glb')); ok('picking a model leaves too', await hidden('#photos')); await shown();
+  await page.reload(); await page.waitForSelector('.row'); ok('they are there the next time', await count() === '1');
+
+  // The window only reaches photos
+  const call = (cmd, args) => page.evaluate((c, a) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', e => String(e)), cmd, args); await writeFile(join(temp, 'secret.png'), 'x');
+  for (const name of ['../../../secret.png', '../final.json', join(temp, 'secret.png'), '', '.']) for (const cmd of ['delete_photo', 'show_photo']) ok(`${cmd} refuses "${name}"`, /There is no photo/.test(await call(cmd, { name })));
+  ok('and only keeps pictures', /not a PNG/.test(await call('keep_photo', { id: 'props/oak_crate.glb', image: 'data:image/png;base64,eA==' })));
+}, () => { if (out) console.log(`pictures in ${out}`); });

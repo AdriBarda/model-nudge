@@ -13,13 +13,13 @@ await writeFile(at('look/sky.glsl'), 'vec3 sky(vec3 d) { return tone; }');
 await writeFile(at('look/ground.glsl'), 'void surface(inout Surface s) { s.color = vec3(0.); s.glow = vec3(0., 1., 0.); }');
 await writeFile(at('look/paint.glsl'), 'vec3 move(vec3 p, vec3 w) { return p + vec3(0., .2 * sin(time * 6.), 0.); }\nvoid surface(inout Surface s) { s.color = vec3(0.); s.glow = vec3(0., 0., 1.); }');
 await writeFile(at('look/plain.glsl'), 'vec3 picture(vec3 c, vec2 uv) { return c; }');
-const look = { picture: 'plain.glsl', sky: 'sky.glsl', around: 0, grounds: [{ shader: 'ground.glsl', color: '#000000' }], materials: [{ models: ['crate'], shader: 'paint.glsl' }], values: { tone: '#ff0000' }, lights: [{ name: 'Red sky' }, { name: 'White sky', values: { tone: '#ffffff' } }] };
+const look = { picture: 'plain.glsl', sky: 'sky.glsl', around: 0, grounds: [{ shader: 'ground.glsl', color: '#000000' }], materials: [{ models: ['crate'], shader: 'paint.glsl' }], values: { tone: '#ff0000' }, lights: [{ name: 'Red sky' }, { name: 'White sky', around: 1, values: { tone: '#ffffff' } }] };
 const write = more => writeFile(at('look/look.json'), JSON.stringify({ ...look, ...more }));
 await write();
 
 await finish(async () => {
   allow.console = [];
-  const page = await open(work), { text, shown, look: snap, pixels, gap, compare } = helpers(page);
+  const page = await open(work), { text, shown, look: snap, pixels, gap, compare, revive } = helpers(page);
   await page.waitForSelector('.row');
   const crate = async () => { await page.click('[data-id="gltf/crate.gltf"] button'); await shown(); await sleep(400); };
   /** How much of the picture is of each colour. */
@@ -53,6 +53,7 @@ await finish(async () => {
   await page.click('[data-id="crate.vrm"] button'); await until(() => page.$eval('#compare', e => !e.hidden)); await compare(); await snap('look-compare');
   const gaps = []; for (let i = 0; i < 8; i++) { gaps.push(await gap()); await sleep(70); }
   ok('two versions move together in a look', gaps.every(g => g < .01), gaps);
+  await light('White sky'); const lit = await gap(); await revive(); const anew = await gap(); ok('also after the graphics card started anew', lit < .01 && anew < .01, [lit, anew]); await light('Red sky');
   await crate(); ok('and one is left after', !(await page.$('#split canvas')));
 
   await writeFile(at('look/sky.glsl'), 'vec3 sky(vec3 d) {\n  return tone * nothing;\n}');

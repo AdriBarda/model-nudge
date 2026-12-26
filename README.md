@@ -138,7 +138,7 @@ Not if your agent runs the command in the background. It sleeps until you press 
 <summary><b>The agent made it worse. Is my model gone?</b></summary>
 <br>
 
-No. The app keeps the version you sent until you send the model again or mark it as final, and one click brings it back. This works with `.glb`, `.vrm`, `.usdz`, `.ply` and `.stl`. For a longer history, keep your models in Git.
+No. The app keeps the version you sent until you send the model again or lock it, and one click brings it back. This works with `.glb`, `.vrm`, `.usdz`, `.ply` and `.stl`. For a longer history, keep your models in Git.
 </details>
 
 <details>

@@ -334,6 +334,9 @@ export class Scenery {
     this.composer.render(dt);
   }
 
+  /** Paint the sky and its light again the next time, because the graphics card lost them. */
+  forget() { this.seen = ''; }
+
   /** Leave the scene to the other lights. */
   leave() {
     this.root.removeFromParent();

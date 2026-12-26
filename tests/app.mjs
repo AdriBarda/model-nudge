@@ -7,9 +7,22 @@ import { allow, cli, close, differ, finish, helpers, ok, open, out, root, run, s
 const work = join(temp, 'Shop models');
 await cp(join(root, 'examples'), work, { recursive: true, filter: f => !/[\\/]\.[^\\/]*$/.test(f) });
 
+/** A box with animations: what each one does to it, from and to. */
+function mover(clips) {
+  const parts = [], accessors = [], views = [];
+  const put = (data, type, extra) => { const at = parts.reduce((n, p) => n + p.length, 0); parts.push(Buffer.from(data.buffer)); views.push({ buffer: 0, byteOffset: at, byteLength: data.byteLength }); return accessors.push({ bufferView: views.length - 1, type, componentType: data instanceof Float32Array ? 5126 : 5125, ...extra }) - 1; };
+  const POSITION = put(Float32Array.from({ length: 24 }, (_, i) => (i >> 3) >> (2 - i % 3) & 1 ? .5 : -.5), 'VEC3', { count: 8, min: [-.5, -.5, -.5], max: [.5, .5, .5] });
+  const indices = put(Uint32Array.of(0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3), 'SCALAR', { count: 36 }), input = put(Float32Array.of(0, 1), 'SCALAR', { count: 2, min: [0], max: [1] });
+  const animations = Object.entries(clips).map(([name, [path, ...values]]) => ({ name, channels: [{ sampler: 0, target: { node: 0, path } }], samplers: [{ input, output: put(Float32Array.from(values.flat()), values[0].length === 4 ? 'VEC4' : 'VEC3', { count: 2 }) }] }));
+  const bin = Buffer.concat(parts), text = JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION }, indices }] }], accessors, bufferViews: views, buffers: [{ byteLength: bin.length }], animations }), json = Buffer.from(text.padEnd(Math.ceil(text.length / 4) * 4));
+  const words = (...n) => Buffer.from(Uint32Array.from(n).buffer);
+  return Buffer.concat([words(0x46546c67, 2, 28 + json.length + bin.length, json.length, 0x4e4f534a), json, words(bin.length, 0x004e4942), bin]);
+}
+const aside = ['translation', [.7, 0, 0], [.7, 0, 0]], tall = ['scale', [1, 1.6, 1], [1, 1.6, 1]], spin = ['rotation', [0, 0, 0, 1], [0, 0, 1, 0]], low = ['scale', [1, .3, 1], [1, .3, 1]];
+
 await finish(async () => {
   let page = await open(work);
-  let { text, rows, facts, shown, look, pixels, gap, compare } = helpers(page);
+  let { text, rows, facts, shown, look, pixels, gap, compare, revive, several, held, lit } = helpers(page);
   const tick = id => page.click(`[data-id="${id}"] input`);
 
   // List and viewer
@@ -34,7 +47,7 @@ await finish(async () => {
   await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace'); ok('and gives it back', (await rows()).length === 3);
 
   const groups = () => page.$$eval('#list h3 button', all => all.map(b => [...b.children].map(c => c.textContent).join(' ')));
-  ok('folders make groups', (await groups()).join() === 'Furniture 2,Props 1', await groups());
+  ok('the list has the folders', (await groups()).join() === 'furniture 2,props 1', await groups());
   await page.click('#list h3 button'); ok('a group can be closed', (await rows()).join() === 'props/oak_crate.glb' && (await groups()).length === 2, await rows());
   await page.type('#search', 'stool'); ok('a search looks inside it', (await rows()).length === 1);
   await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace');
@@ -43,7 +56,9 @@ await finish(async () => {
   const wish = join(work, 'model-nudge.json');
   await writeFile(wish, JSON.stringify({ groups: [{ name: 'Wood', models: ['oak_*', 'three*'] }] }));
   ok('the settings can group them', await until(async () => (await groups()).join() === 'Wood 2,Furniture 1'), await groups()); await look('9-groups');
-  await rm(wish); await until(async () => (await groups()).join() === 'Furniture 2,Props 1');
+  ok('with a way back to the folders', await page.$eval('#sorted', e => !e.hidden)); await page.click('#sorted input[value=folders] + span'); ok('which keeps the groups for the agent', (await groups()).join() === 'furniture 2,props 1' && /"group": "Wood"/.test((await run('models', work, '--json')).text), await groups());
+  await page.reload(); await page.waitForSelector('.row'); ok('and is remembered', (await groups()).join() === 'furniture 2,props 1'); await page.click('#sorted input[value=groups] + span'); ok('and back', (await groups()).join() === 'Wood 2,Furniture 1', await groups());
+  await rm(wish); await until(async () => (await groups()).join() === 'furniture 2,props 1'); ok('without groups there is nothing to choose', await page.$eval('#sorted', e => e.hidden)); await shown();
 
   // Themes and window sizes
   const colour = () => page.$eval('body', b => getComputedStyle(b).backgroundColor), seen = {};
@@ -119,28 +134,30 @@ await finish(async () => {
   ok('its brightness can be changed', differ(dark, await pixels()) > 5 && JSON.parse(await readFile(book, 'utf8'))[0].power === 6); await look('8-sky-bright');
   await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(700);
   ok('the sky is remembered', await page.$eval('#light', e => e.value) === own[0][0] && differ(plain, await pixels()) > 5);
+  const bright = await pixels(); await revive(); ok('it still lights the model after the graphics card started anew', differ(bright, await pixels()) < .5, differ(bright, await pixels()));
   await page.select('#light', own[1][0]);
   ok('a picture of the wrong shape is explained', await until(async () => /twice as wide/.test(await text('#said')) && await page.$eval('#light', e => e.value) === 'studio'), await text('#said'));
   await page.reload(); await page.waitForSelector('.row'); await shown(); await sleep(300);
 
   // Several models
-  const [lampRow, stoolRow, crateRow] = (await rows()).map(id => `[data-id="${id}"] button`), finalText = () => text('#final'), locks = async () => (await page.$$('.row .lock')).length;
-  const lit = () => page.$$eval('.row.now, .row.also', all => all.map(r => r.dataset.id.replace(/.*\//, '')).join()), onStage = () => text('#file');
-  const held = async (key, act) => { await page.keyboard.down(key); await act(); await page.keyboard.up(key); };
-  await page.click(lampRow); await shown(); ok('one model is chosen at first', await finalText() === 'Mark as final' && await lit() === 'desk_lamp.glb', await lit());
-  await held('Control', () => page.click(crateRow)); ok('Ctrl adds another one', await finalText() === 'Mark 2 models as final' && await lit() === 'desk_lamp.glb,oak_crate.glb', [await finalText(), await lit()]);
+  const [lampRow, stoolRow, crateRow] = (await rows()).map(id => `[data-id="${id}"] button`), locks = async () => (await page.$$('.row .lock')).length;
+  const onStage = () => text('#file'), own2 = () => page.$eval('#fate', e => e.hidden ? '' : e.innerText.replace(/\s+/g, ' ').trim());
+  await page.click(lampRow); await shown(); ok('one model is selected at first', await own2() === 'Lock Delete' && await several() === '' && await lit() === 'desk_lamp.glb', [await own2(), await lit()]);
+  await held('Control', () => page.click(crateRow)); ok('Ctrl adds another one', await several() === '2 models selected, Lock, Delete' && await own2() === '' && await lit() === 'desk_lamp.glb,oak_crate.glb', [await several(), await lit()]);
+  ok('and has nothing to do with the ticks', !(await page.$('.row input:checked')) && await page.$eval('#go', b => b.disabled)); await tick('furniture/three_legged_stool.glb'); ok('nor the ticks with it', await several() === '2 models selected, Lock, Delete' && await text('#go') === 'Send 1 model', [await several(), await text('#go')]); await tick('furniture/three_legged_stool.glb');
   ok('and leaves the first on screen', await onStage() === 'furniture/desk_lamp.glb', await onStage()); await look('4-several');
-  await held('Control', () => page.click(lampRow)); await shown(); ok('Ctrl takes out the one on screen', await lit() === 'oak_crate.glb' && await onStage() === 'props/oak_crate.glb' && await finalText() === 'Mark as final', [await lit(), await onStage()]);
-  await held('Shift', () => page.click(lampRow)); ok('Shift takes all up to there', await finalText() === 'Mark 3 models as final', await finalText());
+  await held('Control', () => page.click(lampRow)); await shown(); ok('Ctrl takes out the one on screen', await lit() === 'oak_crate.glb' && await onStage() === 'props/oak_crate.glb' && await several() === '', [await lit(), await onStage()]);
+  await held('Shift', () => page.click(lampRow)); ok('Shift takes all up to there', await several() === '3 models selected, Lock, Delete', await several());
   await held('Shift', () => page.click(stoolRow)); ok('and fewer the next time', await lit() === 'three_legged_stool.glb,oak_crate.glb', await lit());
-  await page.keyboard.press('Escape'); ok('Escape leaves the one on screen', await lit() === 'oak_crate.glb' && await finalText() === 'Mark as final', await lit());
+  await page.click('#none'); ok('Clear leaves the one on screen', await lit() === 'oak_crate.glb' && await several() === '', await lit());
+  await held('Shift', () => page.click(stoolRow)); await page.keyboard.press('Escape'); ok('and so does Escape', await lit() === 'oak_crate.glb' && await several() === '', await lit());
   await page.type('#search', 'furniture'); await page.focus(stoolRow); await held('Control', () => page.keyboard.press('a')); await shown();
   ok('Ctrl+A takes what the search found', await lit() === 'desk_lamp.glb,three_legged_stool.glb' && await onStage() === 'furniture/desk_lamp.glb', [await lit(), await onStage()]);
-  await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace'); ok('which stays chosen after it', await finalText() === 'Mark 2 models as final' && await lit() === 'desk_lamp.glb,three_legged_stool.glb');
-  await page.click('#final'); ok('one click makes them final', await until(async () => await locks() === 2) && await finalText() === 'Allow changes to 2 models again', [await locks(), await finalText()]); await look('4-several-final');
+  await page.click('#search', { count: 3 }); await page.keyboard.press('Backspace'); ok('which stays selected after it', await several() === '2 models selected, Lock, Delete' && await lit() === 'desk_lamp.glb,three_legged_stool.glb');
+  await page.click('#lock'); ok('one click locks them', await until(async () => await locks() === 2) && await several() === '2 models selected, Unlock, (Delete)', [await locks(), await several()]); await look('4-several-final');
   ok('and writes them down', JSON.parse(await readFile(join(work, '.model-nudge/final.json'), 'utf8')).length === 2);
-  await held('Control', () => page.click(crateRow)); ok('one that is not final yet can join', await finalText() === 'Mark 3 models as final'); await page.click('#final'); ok('and become final too', await until(async () => await locks() === 3));
-  await page.click('#final'); ok('all of them can be changed again', await until(async () => await locks() === 0) && await finalText() === 'Mark 3 models as final', [await locks(), await finalText()]);
+  await held('Control', () => page.click(crateRow)); ok('one that is not locked yet can join', await several() === '3 models selected, Lock, Unlock, (Delete)', await several()); await page.click('#lock'); ok('and be locked too', await until(async () => await locks() === 3));
+  await page.click('#unlock'); ok('all of them can be unlocked', await until(async () => await locks() === 0) && await several() === '3 models selected, Lock, Delete', [await locks(), await several()]);
   const spare = join(work, 'props/spare.glb'); await copyFile(join(work, 'props/oak_crate.glb'), spare); await until(async () => (await rows()).length === 4);
   await page.click('[data-id="props/spare.glb"] button'); await shown(); await held('Control', () => page.click(crateRow)); await rm(spare);
   ok('a deleted model leaves the others chosen', await until(async () => (await rows()).length === 3 && await onStage() === 'props/oak_crate.glb') && await lit() === 'oak_crate.glb', [await onStage(), await lit()]);
@@ -157,14 +174,14 @@ await finish(async () => {
   await page.type('#search', 'h'); await sleep(300); await page.keyboard.press('Backspace'); ok('the key does nothing while you type', await hearts() === pair, await hearts()); await look('4-hearts');
   await page.click('#liked'); ok('the list can show nothing else', (await rows()).join() === 'furniture/three_legged_stool.glb,props/oak_crate.glb', await rows()); await sleep(200); await look('4-favourites');
   await page.focus('#liked'); await page.keyboard.press('ArrowDown'); ok('the arrows go on from a model it does not show', await until(async () => await onStage() === 'furniture/three_legged_stool.glb'), await onStage());
-  await held('Control', () => page.keyboard.press('a')); ok('all of them can be chosen', await finalText() === 'Mark 2 models as final', await finalText());
+  await held('Control', () => page.keyboard.press('a')); ok('all of them can be selected', await several() === '2 models selected, Lock, Delete', await several());
   await page.keyboard.press('h'); ok('it explains itself when there are none', await until(async () => /no favourites yet/.test(await text('#list'))), await text('#list'));
   await page.click('#liked'); ok('and gives the others back', (await rows()).length === 3);
 
   // Final
   await page.click('[data-id="props/oak_crate.glb"] button'); await shown(); await page.keyboard.press('h'); await until(async () => await hearts() === 'oak_crate.glb');
-  await page.click('#final');
-  ok('a final model is locked', await until(async () => await page.$eval('#write', e => e.hidden) && !(await page.$('[data-id="props/oak_crate.glb"] input'))));
+  await page.click('#final'); await until(async () => await locks() === 1);
+  ok('it is locked', await own2() === 'Unlock Delete' && await page.$eval('#delete', b => b.disabled) && await until(async () => await page.$eval('#write', e => e.hidden) && !(await page.$('[data-id="props/oak_crate.glb"] input'))));
   ok('with a padlock in the list', !!(await page.$('[data-id="props/oak_crate.glb"] .lock'))); ok('and can be a favourite too', await hearts() === 'oak_crate.glb'); await look('4-final');
   ok('and written down', JSON.parse(await readFile(join(work, '.model-nudge/final.json'), 'utf8'))[0] === 'props/oak_crate.glb');
   ok('the command lists it', (await run('final', work)).text === 'props/oak_crate.glb\n');
@@ -260,6 +277,7 @@ await finish(async () => {
   await page.click('#person'); await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 460, box.y + 340, { steps: 6 }); await page.mouse.up(); await sleep(900); gaps.turned = await gap(); await page.click('#person');
   await page.setViewport({ width: 1100, height: 700 }); await sleep(300); gaps.resized = await gap(); await page.setViewport(null); await sleep(300);
   ok('both halves share view, light, channel, floor and size', Object.values(gaps).every(g => g < .01), gaps);
+  await revive(); ok('also after the graphics card started anew', await gap() < .01, await gap());
   await page.click('[data-id="furniture/desk_lamp.glb"] button'); await shown(); ok('going to another model ends it', await page.$eval('#split', e => e.hidden) && await offered());
   await page.type('#note', '.'); await page.click('#go'); ok('sending starts again from the version of now', await until(async () => /Sent/.test(await text('#said')) && !(await offered())));
   await turn('furniture/three_legged_stool.glb'); const there = await offered(); await tick('furniture/three_legged_stool.glb');
@@ -267,6 +285,32 @@ await finish(async () => {
   await page.click('#copy'); ok('so does copying the review as text', there && await until(async () => /Copied/.test(await text('#said')) && !(await offered())) && /Three legged stool/.test(await page.evaluate(() => window.copied)));
   await tick('furniture/three_legged_stool.glb');
   await until(async () => (await run('next', work, '--now')).text); ok('with one copy for each model', (await readdir(join(work, '.model-nudge/before'))).length === 2, await readdir(join(work, '.model-nudge/before')));
+
+  // Animations
+  const moves = () => page.$$eval('#clip option', all => all.map(o => o.textContent).join()), onto = async n => { await page.select('#clip', String(n)); await sleep(250); return pixels(); }, plays = () => page.$eval('#play', e => e.getAttribute('aria-pressed') === 'true'), chosenMove = () => page.$eval('#clip', e => e.selectedOptions[0]?.textContent);
+  await page.select('#channel', 'final'); await page.select('#light', 'studio'); await turn('props/oak_crate.glb');
+  ok('a model without animations offers none', await page.$eval('#play', e => e.hidden) && await page.$eval('#clip', e => e.hidden));
+  await writeFile(join(work, 'one.glb'), mover({ turn: spin })); await writeFile(join(work, 'other.glb'), mover({ Low: low, wave: tall })); await writeFile(join(work, 'mover.glb'), mover({ 'Rig|step_aside': aside, wave: tall, spin }));
+  await until(async () => (await rows()).length === 6);
+  await turn('one.glb'); ok('one animation needs no menu', !(await page.$eval('#play', e => e.hidden)) && await page.$eval('#clip', e => e.hidden));
+  await turn('mover.glb'); await sleep(300); const rest = await pixels();
+  ok('several have a menu with their names', await moves() === 'Step aside,Wave,Spin' && !(await page.$eval('#clip', e => e.hidden)) && !(await plays()), await moves());
+  await page.click('#play'); await sleep(250); const first1 = await pixels(); ok('the first one plays unless another is chosen', await plays() && differ(rest, first1) > 1, differ(rest, first1));
+  const waved = await onto(1); await look('12-animations'); await page.setViewport({ width: 1440, height: 900 }); await sleep(200); ok('the toolbar still fits in one line', await page.$eval('#tools', e => e.clientHeight < 50), await page.$eval('#tools', e => e.clientHeight)); await page.setViewport(null); await sleep(250); ok('choosing another one plays it', await plays() && differ(first1, waved) > 1, differ(first1, waved));
+  ok('and choosing the first again brings it back as it was', differ(first1, await onto(0)) < .05); await page.click('#play');
+  await onto(1); ok('choosing also starts it', await plays() && differ(waved, await pixels()) < .05, differ(waved, await pixels()));
+  await onto(2); const turned = await pixels(); await sleep(170); ok('it keeps moving', differ(turned, await pixels()) > .3, differ(turned, await pixels()));
+  await page.click('#play'); await sleep(100); const held1 = await pixels(); await sleep(250); ok('until it is stopped', differ(held1, await pixels()) === 0 && !(await plays()));
+  await onto(1); await turn('other.glb'); ok('the next model starts with the same one', await chosenMove() === 'Wave' && !(await plays()), await chosenMove());
+  await turn('one.glb'); await turn('mover.glb'); await sleep(300); ok('and the last one stands as in its file again', await chosenMove() === 'Wave' && differ(rest, await pixels()) < .05, differ(rest, await pixels()));
+  await tick('mover.glb'); await page.click('#go'); await until(async () => /Sent/.test(await text('#said'))); await writeFile(join(work, 'mover.glb'), mover({ Dance: low, 'Rig|step_aside': aside, wave: tall, spin }));
+  ok('a new version keeps the choice', await until(async () => await moves() === 'Dance,Step aside,Wave,Spin') && await chosenMove() === 'Wave', [await moves(), await chosenMove()]);
+  await until(offered); await compare(); const pairs = {};
+  for (const [n, name] of ['new', 'aside', 'wave', 'spin'].entries()) { await onto(n); pairs[name] = await gap(); if (!n) await look('12-animations-compare'); }
+  await page.setViewport({ width: 1440, height: 900 }); await sleep(200); ok('the toolbar fits in one line with everything in it', await page.$eval('#tools', e => e.clientHeight < 50), await page.$eval('#tools', e => e.clientHeight)); await look('12-animations-bar'); await page.setViewport(null); await sleep(250);
+  ok('before and after play the same one', pairs.aside < .05 && pairs.wave < .05 && pairs.spin < .05, pairs); ok('unless it did not exist before', pairs.new > 1, pairs);
+  await page.click('#compare'); await run('next', work, '--now'); await turn('furniture/three_legged_stool.glb');
+  for (const name of ['one', 'other', 'mover']) await rm(join(work, `${name}.glb`)); await until(async () => (await rows()).length === 3);
 
   await writeFile(join(work, 'broken.glb'), 'not a model');
   ok('a new file joins the list', await until(async () => (await rows()).length === 4));

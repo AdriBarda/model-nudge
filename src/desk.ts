@@ -22,10 +22,12 @@ export interface Skies { skies: Sky[]; chosen: string | null }
 export interface Ask { name: string; model: string; from: string | Shot['camera'] | null; at: Shot['target'] | null; light: string | null; channel: string; before: boolean; draft: string | null }
 /** What such a picture shows. `low` and `high` are corners of the box around the model. */
 export interface Shown { view: Shot; low: [number, number, number]; high: [number, number, number]; triangles: number }
+/** A photo that the user took. `path` is where it is, from the root. */
+export interface Photo { name: string; title: string; path: string; bytes: number; taken: number }
 /** What a model was like when it was last sent. Or the version after it, when the user has `undone` that one. */
 export interface Before { bytes: number; modified: number; undone: boolean }
-/** `base` is where the models are, from the root. `before` has the models that changed since they were sent, by id. */
-export interface Folder extends Status { root: string; title: string; base: string; formats: string[]; choices: Choice[]; models: Model[]; before: Record<string, Before>; floors: Floor[]; skies: Sky[]; look: Look | null; look_trouble: string | null }
+/** `base` is where the models are, from the root. `before` has the models that changed since they were sent, by id. `grouped` says whether the settings have groups for the models. */
+export interface Folder extends Status { root: string; title: string; base: string; formats: string[]; choices: Choice[]; models: Model[]; grouped: boolean; photos: Photo[]; before: Record<string, Before>; floors: Floor[]; skies: Sky[]; look: Look | null; look_trouble: string | null }
 
 export const desk = {
   choose: () => invoke<Folder | null>('choose_folder'),
@@ -36,6 +38,13 @@ export const desk = {
   before: (id: string) => invoke<ArrayBuffer>('read_before', { id }),
   /** Go back to the version that was sent, or from there to the new one again. */
   swap: (id: string) => invoke<Folder>('swap_before', { id }),
+  /** Move models to the recycle bin. */
+  remove: (ids: string[]) => invoke<Folder>('delete_models', { ids }),
+  photos: () => invoke<Photo[]>('photos'),
+  keepPhoto: (id: string, image: string) => invoke<Photo[]>('keep_photo', { id, image }),
+  removePhoto: (name: string) => invoke<Photo[]>('delete_photo', { name }),
+  /** Open the folder of a photo, outside the app. */
+  showPhoto: (name: string) => invoke<void>('show_photo', { name }),
   thumb: (id: string) => invoke<string | null>('read_thumb', { id }),
   keepThumb: (id: string, image: string) => invoke<void>('write_thumb', { id, image }),
   final: (ids: string[], on: boolean) => invoke<Status>('set_final', { ids, on }),
@@ -66,8 +75,12 @@ export const desk = {
   onChange: (then: (parts: boolean) => void) => listen<boolean>('changed', e => then(e.payload)),
 };
 
+/** The address of a file inside the open folder. */
+const beside = (path: string) => convertFileSrc('', 'beside') + path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+export const photoOf = (p: Photo) => `${beside(p.path)}?${p.taken}`;
+
 /** Where the window reads a model and the parts beside it. */
 export function sourceOf(m: Model, base: string): Source {
-  const folders = [...base.split('/'), ...m.id.split('/').slice(0, -1)].filter(Boolean);
-  return { format: m.format, from: convertFileSrc('', 'beside') + folders.map(f => encodeURIComponent(f) + '/').join(''), data: () => desk.model(m.id) };
+  const folders = [base, ...m.id.split('/').slice(0, -1)].filter(Boolean).join('/');
+  return { format: m.format, from: beside(folders) + (folders && '/'), data: () => desk.model(m.id) };
 }

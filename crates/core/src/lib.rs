@@ -10,6 +10,7 @@
 //! .model-nudge/done/             reviews already taken
 //! .model-nudge/pictures/         what the reviewer saw for each note
 //! .model-nudge/before/           the models as they were when they were last sent
+//! .model-nudge/photos/           photos that the user took, until they delete them
 //! .model-nudge/ready/            models that an agent has finished
 //! .model-nudge/working           the model that an agent wanted to see last
 //! .model-nudge/asks/             pictures that an agent wants, until it has them
@@ -36,8 +37,11 @@ pub use floors::{Floor, PICTURES};
 mod formats;
 pub use formats::{is_part, FORMATS};
 use formats::{changed, is_loose, stem, Parts};
+mod gone;
 mod look;
 pub use look::{Look, Named};
+mod photos;
+pub use photos::Photo;
 mod ready;
 mod shots;
 pub use shots::{Ask, Place, Shot, Wish, CHANNELS, SIDES};
@@ -599,7 +603,9 @@ impl Project {
              To see a model as the reviewer does, do not open the app yourself. This gets a picture from the window that is open, without changing what it shows:\n\n\
              \x20  {command} picture \"<file>\"\n\n\
              The picture has the angle, light and channel of the review. Add --from {}, or --from x,y,z --at x,y,z, for another angle, \
-             --draft \"<other file>\" for a version you have not saved in its place yet, and --before for the one that was sent. {command} --help has the rest.\n",
+             --draft \"<other file>\" for a version you have not saved in its place yet, and --before for the one that was sent. {command} --help has the rest.\n\n\
+             If a note asks for an animation, put it into the file of the model itself, next to the animations it has, and never into a file of its own. \
+             Give it a short name, such as walk. The reviewer finds it by that name in a menu below the model.\n",
             SIDES.join("|")
         )
     }

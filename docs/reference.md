@@ -30,7 +30,7 @@ Open the `examples` folder to try it.
 
 ## Review your models
 
-1. Press **Open…** and pick a folder. The models inside it are listed by subfolder, or in [groups of your own](#settings). Click the name of a group to close or open it.
+1. Press **Open…** and pick a folder. The models inside it are listed in the folders they are in, or in [groups of your own](#settings). Click the name of a folder or group to close or open it. A folder that only holds another one shares its line, as in `Assets / Models`. The search looks in the names of files, folders and groups.
 2. Pick a model, find the angle that shows the problem and write what should change. The model joins the review as soon as you write.
 3. Repeat with other models, then press **Send**.
 
@@ -38,9 +38,11 @@ To ask the agent for ideas, tick a model and leave its note empty.
 
 The app saves the angle, the light and the channel when a model joins the review. If you move the camera after that, press **Use this view** to save the new angle. The agent gets a picture taken from the saved view, with your sky and floor but without the figure for scale.
 
-**Mark as final** keeps a model out of reviews until you press **Allow changes again**. The instructions for the agent tell it to leave final models alone, but the app does not protect the files.
+**Lock** marks a model as final. It stays out of reviews until you press **Unlock**. The instructions for the agent tell it to leave final models alone, but the app does not protect the files.
 
-To mark several models at once, choose them in the list with <kbd>Ctrl</kbd> or <kbd>Shift</kbd> and press the same button, which says how many there are. The chosen models are highlighted, and the one on screen is always one of them. This has nothing to do with the ticks: those are for the review.
+**Delete** moves the file of a model to the recycle bin, after asking you. The `.bin` of a `.gltf` and the `.mtl` of an `.obj` go with it if they have its name and no other model next to it reads them. Textures in files of their own stay. The model also leaves the reviews that no agent has taken yet. A locked model cannot be deleted.
+
+To do any of this with several models, select them in the list with <kbd>Ctrl</kbd> or <kbd>Shift</kbd>. A bar below the list then has a heart, **Lock**, **Unlock** and **Delete** for all of them. The selected models are highlighted, and the one on screen is always one of them. This has nothing to do with the ticks: those are for the review.
 
 The heart next to a model makes it a **favourite**, so that you find it again. The heart next to the search shows only those. Favourites are just for you: they change nothing in a review, and your agent does not hear of them.
 
@@ -51,26 +53,34 @@ The heart next to a model makes it a **favourite**, so that you find it again. T
 | Wheel or pinch | Zooms |
 | <kbd>F</kbd> or **Frame** | Shows the whole model |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Goes to the previous or next model |
-| <kbd>Ctrl</kbd> and a click in the list | Chooses one more model, or leaves it out again. On a Mac, <kbd>⌘</kbd> |
-| <kbd>Shift</kbd> and a click in the list | Chooses all models from the one on screen to that one |
-| <kbd>Ctrl</kbd> <kbd>A</kbd> | Chooses all models in the list, except those in closed groups. After a search, the ones it found |
+| <kbd>Ctrl</kbd> and a click in the list | Selects one more model, or leaves it out again. On a Mac, <kbd>⌘</kbd> |
+| <kbd>Shift</kbd> and a click in the list | Selects all models from the one on screen to that one |
+| <kbd>Ctrl</kbd> <kbd>A</kbd> | Selects all models in the list, except those in closed folders. After a search, the ones it found |
 | <kbd>Esc</kbd> | Goes back to the one on screen |
-| <kbd>H</kbd> | Makes the chosen models favourites, or stops it |
+| <kbd>H</kbd> | Makes the selected models favourites, or stops it |
+| <kbd>Del</kbd> | Deletes the selected models, after asking you |
 | **Light** | Changes what lights the model, or shows it [as in your game](#make-it-look-like-your-game) |
 | **Channel** | Shows one texture on its own, or the wireframe |
 | **Floor** | Shows a grid, or [your own ground](#ground) |
 | **Turn** | Keeps turning around the model |
-| **Animate** | Plays the first animation, if the model has any |
+| **Animate** | Plays the animation of the model, or stops it. The menu next to it chooses which one, if there are several. The next model starts with the same one, if it has it |
 | **Scale** | Puts a figure 1.8 m tall next to the model |
 | **Compare** | Shows the version you sent [next to the new one](#compare-before-and-after) |
+| **Photo** | Shows [four sides at once](#photos), to take a photo |
+
+### Photos
+
+**Photo** splits the view into the front, back, right and left of the model, all from as far away so that they compare. The wheel zooms and dragging moves all four, and **Frame** shows the whole model again. **Save photo** keeps them as one PNG, 2560 px along its longer edge, with the light, channel and floor on screen. Its name is that of the model, such as `desk_lamp.png`, then `desk_lamp-2.png`.
+
+**Photos**, below the list, has all photos of the folder, the newest first. **Copy** puts one on the clipboard as a picture, **Open folder** shows its file, and **Delete** moves it to the recycle bin. They stay when their model changes or goes. Agents do not hear of them.
 
 ### Compare before and after
 
 When a model changes after you sent it, press **Compare**. The version you sent is on the left and the new one on the right. Drag the line between them, or move it with the arrow keys. Both turn together, in the same light, channel and floor, and the facts show what changed, as in `7,824 → 4,584` triangles.
 
-**Send** and **Copy as text** keep a copy of each model as it is at that moment. There is one copy per model at most. The next review of the model replaces it, and **Mark as final** deletes it.
+**Send** and **Copy as text** keep a copy of each model as it is at that moment. There is one copy per model at most. The next review of the model replaces it, and **Lock** deletes it.
 
-If the version you sent was better, press **Go back to the version before**, below the note. The file of the model is that version again, and a note for your agent joins the review. It asks the agent to undo its change too, because an agent that builds the model from other files would bring the change back. The new version is kept in place of the copy, so **Take the new version again** undoes this. You can go back one version, until you send the model again or mark it as final.
+If the version you sent was better, press **Go back to the version before**, below the note. The file of the model is that version again, and a note for your agent joins the review. It asks the agent to undo its change too, because an agent that builds the model from other files would bring the change back. The new version is kept in place of the copy, so **Take the new version again** undoes this. You can go back one version, until you send the model again or lock it.
 
 This works with `.glb`, `.vrm`, `.usdz`, `.ply` and `.stl`. The other formats may keep their textures in files of their own, which the app does not copy.
 
@@ -281,7 +291,7 @@ A look has all of those, but not effects that need the whole picture of the engi
 | `.obj` | With its `.mtl`. The file does not say its unit |
 | `.ply`, `.stl` | Shape only, plus colours in `.ply`. Read with Z up, without a unit |
 
-Textures and other parts in files of their own have to be inside the folder you open. The app also looks for them in folders such as `textures` nearby, and lists the ones it cannot find under **Missing files**.
+Textures and other parts in files of their own have to be inside the folder you open. The app also looks for them by their name, beside the model and in folders such as `textures` next to it or to any folder above it. It goes through the folders inside those too, and prefers the one most like that of the model: `Textures/Chairs` for `Models/Chairs`. When two would do equally well, it takes neither. The ones it cannot find are listed under **Missing files**.
 
 ## Settings
 
@@ -312,12 +322,12 @@ Put an `model-nudge.json` in the folder you open. Everything in it is optional, 
 | `title` | The name in the window | The name of the folder |
 | `models` | Where the models are, inside the folder you open | The whole folder |
 | `ignore` | Names of folders to skip | `["node_modules", "target"]` |
-| `groups` | How the list is divided, in this order | One group for each subfolder |
+| `groups` | How the list is divided, in this order | The folders on the disk |
 | `formats` | Endings of the files to list | [All it can read](#formats) |
 | `look` | The file with [the look of your game](#let-your-agent-do-it), such as `look/look.json`. Models in its folder are not listed | The lights of the app |
 | `choices` | The ticks next to each note. The agent gets the `on` or the `off` text of every one | **Reduce triangles** |
 
-`groups` puts models together without moving their files. Write their names without the ending. A `*` stands for anything, and a name with a `/` is a path from the folder with the models. A model goes to the first group that has it. The rest are listed after the groups, by subfolder.
+`groups` puts models together without moving their files. Write their names without the ending. A `*` stands for anything, and a name with a `/` is a path from the folder with the models. A model goes to the first group that has it. The rest are listed after the groups, by subfolder. **Folders** and **Groups** above the list change between both ways, and the app remembers your choice. Agents are not affected by either: they get the path of each file.
 
 Your `ignore` and `choices` replace the ones in the last column. Folders that start with a dot are always skipped. A setting with any other name is an error.
 
@@ -335,6 +345,7 @@ The app keeps its files in `.model-nudge`, inside the folder you open. Commit `f
 | `done/` | Reviews that an agent has taken |
 | `pictures/` | The pictures sent with the reviews |
 | `before/` | The models as they were when you last sent them, to [compare](#compare-before-and-after) or go back to |
+| `photos/` | The [photos](#photos) you took |
 | `ready/` | The models that an agent has finished, and whether you have seen them |
 | `asks/`, `shots/` | The pictures that agents ask for |
 | `working` | The model that an agent asked to see last |
@@ -351,14 +362,15 @@ When it opens a folder, the app deletes what is no longer of use:
 - copies in `before` and marks in `ready` of models that are gone
 - pictures that agents asked for more than a day ago
 
-The copies in `before` never take more than 500 MB. The oldest go first. The app never empties `done`, which is small. You can delete any of these folders yourself.
+The copies in `before` never take more than 500 MB. The oldest go first. The app never empties `done`, which is small, or `photos`. You can delete any of these folders yourself.
 
 Notes you have not sent, the theme and the light and floor in use are kept with the data of the app on your computer. So is the path of the last folder.
 
 ## Security
 
 - The app opens no port and makes no requests of its own. A content security policy blocks them in the window.
-- The window can only call the commands in [`src-tauri/src/main.rs`](../src-tauri/src/main.rs). They read the folder you picked and the floors and skies you chose. They write only inside `.model-nudge`, with two exceptions: the path of the last folder goes into the settings folder of the app, and **Go back to the version before** replaces the file of that model.
+- The window can only call the commands in [`src-tauri/src/main.rs`](../src-tauri/src/main.rs). They read the folder you picked and the floors and skies you chose. They write only inside `.model-nudge`, with three exceptions: the path of the last folder goes into the settings folder of the app, **Go back to the version before** replaces the file of that model, and **Delete** moves the files of models to the recycle bin.
+- The window can start nothing but the file manager of the system, to show a photo in its folder.
 - Models may name textures in other files. The window gets them only from inside the open folder.
 - An agent can ask for pictures of the models in the folder and of its own drafts. It cannot get a picture of your screen, and it cannot move or press anything in the window.
 - A look is made of shaders and numbers. It can draw, but not read files or start anything.
@@ -388,7 +400,7 @@ The app and the command never talk to each other. They share the files in `.mode
 npm run check
 ```
 
-This checks the types and runs the Rust tests. On Windows, `npm run test:app`, `npm run test:agent`, `npm run test:formats` and `npm run test:look` drive the real window. Build it first with `npm run build`. Add a folder, as in `npm run test:app shots`, to save pictures of each step.
+This checks the types and runs the Rust tests. On Windows, `npm run test:app`, `npm run test:list`, `npm run test:photos`, `npm run test:agent`, `npm run test:formats` and `npm run test:look` drive the real window. Build it first with `npm run build`, and run them one after the other: several windows at once can be too much for the graphics card. What they delete goes to a folder of the test and not to the recycle bin. Add a folder, as in `npm run test:app shots`, to save pictures of each step.
 
 To build the examples again you need [Blender](https://www.blender.org) 5. This replaces every example model, including any you marked as final:
 
