@@ -271,9 +271,10 @@ fn photos(desk: State<Desk>) -> Answer<Vec<Photo>> {
 }
 
 #[tauri::command(async)]
-fn keep_photo(desk: State<Desk>, id: String, image: String) -> Answer<Vec<Photo>> {
+fn keep_photo(desk: State<Desk>, id: String, image: String, sides: Vec<(String, String)>) -> Answer<Vec<Photo>> {
     let p = desk.project()?;
-    p.keep_photo(&id, &picture(&image)?).map_err(say)?;
+    let sides = sides.into_iter().map(|(side, image)| Ok((side, picture(&image)?))).collect::<Answer<Vec<_>>>()?;
+    p.keep_photo(&id, &picture(&image)?, &sides).map_err(say)?;
     Ok(p.photos())
 }
 

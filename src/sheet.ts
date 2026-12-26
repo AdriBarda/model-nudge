@@ -16,6 +16,7 @@ export class Sheet implements Round {
   private wheel = 0;   // zoom still to come, in pixels of scrolling
   private last = 0;
   private canvas: HTMLCanvasElement;
+  private apart: [string, string][] | null = null;   // the sides one by one, while a photo is taken
   private to: { pen: CanvasRenderingContext2D; w: number; h: number; scale: number; clean?: boolean };   // `scale` is how large a pixel of the page is there. A clean one gets nothing but the model
 
   constructor(private box: HTMLElement, private view: View) {
@@ -76,6 +77,7 @@ export class Sheet implements Round {
 
   /** The view hands over one side after the other. */
   take(picture: HTMLCanvasElement, i: number) {
+    if (this.apart) { this.apart.push([SHOWN[i], picture.toDataURL('image/png')]); return; }
     const { pen, w, h, scale, clean } = this.to, gap = Math.round(GAP * scale / 2), x = i % 2 * w / 2, y = Math.floor(i / 2) * h / 2;
     if (!i) {
       pen.clearRect(0, 0, w, h);
@@ -97,15 +99,23 @@ export class Sheet implements Round {
     pen.fillText(name, x + left + size * 1.7, y + top + size * 2);
   }
 
-  /** What is on screen as a PNG, larger. With only the model, the rest is see-through and has no names. */
+  /** What is on screen as PNGs, larger: all sides together, and each one by itself in the same size. With only the model, the rest is see-through. */
   photo() {
     const { to } = this, size = { ...this.view.size }, { clientWidth, clientHeight } = this.canvas, scale = LONG / Math.max(clientWidth, clientHeight);
     const canvas = document.createElement('canvas'), w = canvas.width = Math.round(clientWidth * scale / 2) * 2, h = canvas.height = Math.round(clientHeight * scale / 2) * 2;
     this.to = { pen: canvas.getContext('2d')!, w, h, scale, clean: this.only };
-    this.view.resize(w / 2, h / 2, 1, size.aspect);
-    this.view.survey();
-    this.to = to;
-    this.view.resize(size.w, size.h, size.ratio, size.aspect);
-    return canvas.toDataURL('image/png');
+    const sides: [string, string][] = [];
+    try {
+      this.view.resize(w / 2, h / 2, 1, size.aspect);
+      this.view.survey();
+      this.apart = sides;
+      this.view.resize(w, h, 1, size.aspect);
+      this.view.survey();
+    } finally {
+      this.apart = null;
+      this.to = to;
+      this.view.resize(size.w, size.h, size.ratio, size.aspect);
+    }
+    return { image: canvas.toDataURL('image/png'), sides };
   }
 }

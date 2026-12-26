@@ -41,7 +41,8 @@ export const desk = {
   /** Move models to the recycle bin. */
   remove: (ids: string[]) => invoke<Folder>('delete_models', { ids }),
   photos: () => invoke<Photo[]>('photos'),
-  keepPhoto: (id: string, image: string) => invoke<Photo[]>('keep_photo', { id, image }),
+  /** `sides` are pictures of one side each, with its name. */
+  keepPhoto: (id: string, image: string, sides: [string, string][]) => invoke<Photo[]>('keep_photo', { id, image, sides }),
   removePhoto: (name: string) => invoke<Photo[]>('delete_photo', { name }),
   /** Open the folder of a photo, outside the app. */
   showPhoto: (name: string) => invoke<void>('show_photo', { name }),

@@ -187,10 +187,10 @@ fn photos_are_named_after_the_model() {
     f.put("props/oak_crate.glb", "").put("lamp.v2.glb", "").put("secret.png", "");
     let p = f.open();
     assert!(p.photos().is_empty());
-    assert!(p.keep_photo("props/oak_crate.glb", JPEG).is_err() && p.keep_photo("gone.glb", PNG).is_err());
-    assert_eq!(p.keep_photo("props/oak_crate.glb", PNG).unwrap(), "oak_crate.png");
-    assert_eq!(p.keep_photo("props/oak_crate.glb", PNG).unwrap(), "oak_crate-2.png");
-    assert_eq!(p.keep_photo("lamp.v2.glb", PNG).unwrap(), "lamp.v2.png");
+    assert!(p.keep_photo("props/oak_crate.glb", JPEG, &[]).is_err() && p.keep_photo("gone.glb", PNG, &[]).is_err());
+    assert_eq!(p.keep_photo("props/oak_crate.glb", PNG, &[]).unwrap(), "oak_crate.png");
+    assert_eq!(p.keep_photo("props/oak_crate.glb", PNG, &[]).unwrap(), "oak_crate-2.png");
+    assert_eq!(p.keep_photo("lamp.v2.glb", PNG, &[]).unwrap(), "lamp.v2.png");
     date(&f, ".model-nudge/photos/oak_crate.png", 2);
     date(&f, ".model-nudge/photos/oak_crate-2.png", 1);
     let all = p.photos();
@@ -203,6 +203,30 @@ fn photos_are_named_after_the_model() {
     }
     p.tidy(&[]);
     assert_eq!(p.photos().len(), 3, "they stay when the model is gone");
+}
+
+#[test]
+fn a_photo_brings_one_of_each_side() {
+    const PNG: &[u8] = b"\x89PNG\r\n";
+    let f = Folder::new();
+    f.put("oak.glb", "").put("oak-front.glb", "");
+    let p = f.open();
+    let sides = |names: &[&str], data: &[u8]| names.iter().map(|s| (s.to_string(), data.to_vec())).collect::<Vec<_>>();
+    let four = sides(&["front", "back", "right", "left"], PNG);
+    let names = || { let mut n: Vec<_> = p.photos().into_iter().map(|p| p.name).collect(); n.sort(); n };
+    assert!(p.keep_photo("oak.glb", PNG, &sides(&["front", "../up"], PNG)).is_err());
+    assert!(p.keep_photo("oak.glb", PNG, &sides(&["front"], JPEG)).is_err());
+    assert!(names().is_empty(), "all of them or none");
+    assert_eq!(p.keep_photo("oak.glb", PNG, &four).unwrap(), "oak.png");
+    assert_eq!(names(), ["oak-back.png", "oak-front.png", "oak-left.png", "oak-right.png", "oak.png"]);
+    assert_eq!(p.photos().iter().find(|p| p.name == "oak-front.png").unwrap().title, "Oak front");
+    // One that is left over keeps its number, so nothing is written over and those of one photo belong together.
+    for name in ["oak.png", "oak-back.png", "oak-left.png", "oak-right.png"] {
+        std::fs::remove_file(p.photo(name).unwrap()).unwrap();
+    }
+    assert_eq!(p.keep_photo("oak.glb", PNG, &four).unwrap(), "oak-2.png");
+    assert_eq!(names(), ["oak-2-back.png", "oak-2-front.png", "oak-2-left.png", "oak-2-right.png", "oak-2.png", "oak-front.png"]);
+    assert_eq!(p.keep_photo("oak-front.glb", PNG, &[]).unwrap(), "oak-front-2.png");
 }
 
 #[test]

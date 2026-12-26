@@ -142,7 +142,7 @@ Haz clic en el corazón de un modelo para tenerlo localizado, y en el corazón q
 1. Pulsa **Photo**. La vista se divide en frontal, trasera, derecha e izquierda.
 2. Haz zoom con la rueda y arrastra para mover el modelo. Los cuatro lados se mueven a la vez. **Frame** vuelve a empezar.
 3. Elige con **Background** qué sale en la foto. Si está apagado, sale solo el modelo y el resto del PNG es transparente. Si está encendido, salen también el suelo, el fondo y el nombre de cada lado.
-4. Pulsa **Save photo**. Los cuatro lados se guardan en una sola imagen, con la luz y el canal que ves. **Close** o <kbd>Esc</kbd> devuelven la vista normal.
+4. Pulsa **Save photo**. Se guardan cinco imágenes, con la luz y el canal que ves: los cuatro lados juntos, y el frontal, el trasero, el derecho y el izquierdo cada uno por separado. **Close** o <kbd>Esc</kbd> devuelven la vista normal.
 
 Tus fotos están en **Photos**, debajo de la lista. Desde ahí puedes copiar una y pegarla en un chat o un correo, abrir su carpeta o borrarla. Haz clic en una foto para verla más grande. No tienen nada que ver con las reviews: tu agente no las recibe.
 

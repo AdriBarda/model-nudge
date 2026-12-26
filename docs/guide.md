@@ -142,7 +142,7 @@ Click the heart next to a model to find it again later, and the heart next to th
 1. Press **Photo**. The view splits into front, back, right and left.
 2. Zoom with the wheel and drag to move the model. All four sides follow. **Frame** starts over.
 3. Choose with **Background** what the photo has. While it is off, there is only the model, and the rest of the PNG is see-through. While it is on, the photo also has the floor, what is behind the model and the name of each side.
-4. Press **Save photo**. The four sides become one picture, in the light and channel you see. **Close** or <kbd>Esc</kbd> brings the usual view back.
+4. Press **Save photo**. You get five pictures, in the light and channel you see: the four sides together, and the front, back, right and left each by itself. **Close** or <kbd>Esc</kbd> brings the usual view back.
 
 Your photos are under **Photos**, below the list. There you can copy one and paste it into a chat or a mail, open its folder, or delete it. Click a photo to see it larger. They have nothing to do with reviews: your agent does not get them.
 

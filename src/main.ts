@@ -476,15 +476,16 @@ button('backdrop').onclick = () => {
 button('photo').onclick = () => frameFour(!sheet.on && !!onScreen);
 button('shoot').onclick = async () => {
   if (!onScreen || !$('trouble').hidden) return;
+  const { id } = onScreen;
   button('shoot').disabled = true;
   try {
-    const photos = await desk.keepPhoto(onScreen.id, sheet.photo());
+    const { image, sides } = sheet.photo(), photos = await desk.keepPhoto(id, image, sides);
     if (folder) folder.photos = photos;
     drawAlbum();
     $('sheet').classList.remove('flash');
     void $('sheet').offsetWidth;   // so that the flash starts again
     $('sheet').classList.add('flash');
-    say('Photo saved. ', make('button', { onclick: () => openAlbum(true) }, 'See the photos'));
+    say('Saved: the four sides together, and each one by itself. ', make('button', { onclick: () => openAlbum(true) }, 'See the photos'));
   } catch (e) { say(`The photo was not saved. ${why(e)}`); }
   button('shoot').disabled = false;
 };

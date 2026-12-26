@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::before::files;
 use crate::floors::ending;
 use crate::formats::{changed, stem};
-use crate::{refuse, title_of, write, Project, Result};
+use crate::{refuse, title_of, write, Project, Result, SIDES};
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Photo {
@@ -33,19 +33,32 @@ impl Project {
         all
     }
 
-    /// Keep a photo of a model, a PNG. It is named after the model, because people send these files to others.
-    pub fn keep_photo(&self, id: &str, data: &[u8]) -> Result<String> {
+    /// Keep a photo of a model, a PNG, and one of each side with the name of that side. They are named after the model, because people
+    /// send these files to others. All that were taken together get the same number.
+    pub fn keep_photo(&self, id: &str, data: &[u8], sides: &[(String, Vec<u8>)]) -> Result<String> {
         self.model_path(id)?;
-        if !data.starts_with(b"\x89PNG") {
+        if !data.starts_with(b"\x89PNG") || sides.iter().any(|(_, d)| !d.starts_with(b"\x89PNG")) {
             return refuse("The photo is not a PNG");
+        }
+        if let Some((odd, _)) = sides.iter().find(|(s, _)| !SIDES.contains(&s.as_str())) {
+            return refuse(format!("\"{odd}\" is not a side"));
         }
         self.prepare()?;
         let model = stem(id.rsplit('/').next().unwrap_or(id));
-        let names = std::iter::once(format!("{model}.png")).chain((2..).map(|n| format!("{model}-{n}.png")));
         let dir = self.state("photos");
-        let name = names.into_iter().find(|n| !dir.join(n).exists()).unwrap_or_default();
-        write(&dir.join(&name), data)?;
-        Ok(name)
+        let file = |name: &str, side: &str| dir.join(format!("{name}-{side}.png"));
+        let free = |name: &String| !dir.join(format!("{name}.png")).exists() && !sides.iter().any(|(s, _)| file(name, s).exists());
+        let name = std::iter::once(model.to_string()).chain((2..).map(|n| format!("{model}-{n}"))).find(free).unwrap_or_default();
+        // The one with all sides comes last, so that it is the first of them in the album.
+        let mut all: Vec<_> = sides.iter().rev().map(|(s, d)| (file(&name, s), d.as_slice())).collect();
+        all.push((dir.join(format!("{name}.png")), data));
+        for (i, (path, data)) in all.iter().enumerate() {
+            if let Err(e) = write(path, data) {
+                all[..i].iter().for_each(|(p, _)| drop(std::fs::remove_file(p))); // all of them or none
+                return Err(e);
+            }
+        }
+        Ok(format!("{name}.png"))
     }
 
     /// The file of a photo. Names come from the window, so they may not lead anywhere else.
