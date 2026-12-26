@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::floors::ending;
-use crate::{plain, refuse, Error, Project, Result};
+use crate::{plain, refuse, Error, Project, Result, DEPTH_LIMIT};
 
 pub const FORMATS: [&str; 9] = ["glb", "gltf", "vrm", "fbx", "obj", "dae", "ply", "stl", "usdz"];
 /// Models of these kinds keep textures and other data in files of their own.
@@ -73,7 +73,7 @@ impl Project {
     /// A texture or other part of a model, by its path from the project. It may not lead outside the project.
     ///
     /// Many files name the place where a texture was on the computer that made them. When there is nothing at the path,
-    /// a file with that name in the usual places near it will do.
+    /// a file with that name in the usual places will do.
     pub fn part(&self, path: &str) -> Result<PathBuf> {
         let short = Path::new(path);
         let (Some(name), Some(dir)) = (short.file_name(), short.parent()) else { return refuse(format!("\"{path}\" is not part of a model")) };
@@ -92,12 +92,39 @@ impl Project {
     }
 }
 
+/// Look for a file by its name: beside the model and one folder up, then in the shelves of every folder above it.
 fn near(top: &Path, dir: &Path, name: &str) -> Option<PathBuf> {
-    let called = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let homes = dir.ancestors().take(2).filter(|d| d.starts_with(top));
-    homes.into_iter().find_map(|home| {
-        let shelf = |p: &PathBuf| p.is_dir() && (SHELVES.contains(&called(p).as_str()) || ending(p) == "fbm");
-        let places = std::iter::once(home.to_path_buf()).chain(files(home).filter(shelf));
-        places.into_iter().find_map(|d| files(&d).find(|f| called(f) == name && f.is_file()))
+    let homes = dir.ancestors().take_while(|d| d.starts_with(top));
+    homes.enumerate().find_map(|(up, home)| {
+        let shelves: Vec<_> = files(home).filter(|p| p.is_dir() && (SHELVES.contains(&called(p).as_str()) || ending(p) == "fbm")).collect();
+        let beside = (up < 2).then(|| home.to_path_buf());
+        let direct = beside.iter().chain(&shelves).find_map(|d| files(d).find(|f| called(f) == name && f.is_file()));
+        direct.or_else(|| deep(&shelves, dir.strip_prefix(home).ok()?, name))
     })
+}
+
+/// Many projects sort the textures into the same folders as the models, one tree beside the other. So take the file whose
+/// folders have most names in common with those of the model. When two are as good, none is, because it could be the wrong one.
+fn deep(shelves: &[PathBuf], model: &Path, name: &str) -> Option<PathBuf> {
+    let own: Vec<_> = model.iter().map(|n| n.to_string_lossy().to_lowercase()).collect();
+    let mut found = Vec::new();
+    let mut folders: Vec<_> = shelves.iter().map(|s| (s.clone(), 0, 0)).collect();
+    while let Some((dir, depth, common)) = folders.pop() {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let (path, Ok(kind)) = (entry.path(), entry.file_type()) else { continue };
+            if kind.is_dir() && depth < DEPTH_LIMIT {
+                let more = usize::from(own.contains(&called(&path)));
+                folders.push((path, depth + 1, common + more));
+            } else if kind.is_file() && called(&path) == name {
+                found.push((common, path));
+            }
+        }
+    }
+    let best = found.iter().map(|(common, _)| *common).max()?;
+    found.retain(|(common, _)| *common == best);
+    if found.len() == 1 { found.pop().map(|(_, path)| path) } else { None }
+}
+
+fn called(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
 }

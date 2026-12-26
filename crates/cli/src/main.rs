@@ -22,7 +22,7 @@ model-nudge: hear what a reviewer wants changed in a folder of 3D models
   --now     with next: do not wait if there is nothing yet
   --json    print JSON instead of text
 
-A model is the path of its file. Without a folder, the project is looked for in the current folder and above it.
+A model is the path of its file. The one it had before the reviewer moved it works too. Without a folder, the project is looked for in the current folder and above it.
 
 With picture. Whatever you leave out is as in the last review of the model:
 
@@ -56,6 +56,12 @@ fn done(files: &[OsString]) -> Answer<String> {
         let (project, id) = Project::of(Path::new(file)).map_err(say)?;
         let changed = project.finish(&id).map_err(say)?;
         out += &format!("The reviewer sees that {id} is ready.\n");
+        let place = |id: &str| project.models_dir().join(id).components().collect::<PathBuf>().display().to_string();
+        if !Path::new(file).exists() {
+            out += &format!("The reviewer has moved it. Its file is now {}\n", place(&id));
+        } else if let Some(to) = project.went(&id) {
+            out += &format!("But the reviewer had moved the model that was here, to {}\nIf this is the same one, save it there, delete this copy and run done again with that path.\n", place(&to));
+        }
         if !changed {
             out += "But the file is still the one that was sent. If you changed the model, save it there.\n";
         }
@@ -130,6 +136,9 @@ fn run() -> Answer<String> {
     .map_err(say)?;
     let as_json = |v: serde_json::Result<String>| v.map(|t| t + "\n").map_err(say);
     let lines = |v: Vec<String>| v.into_iter().map(|l| l + "\n").collect::<String>();
+    if matches!(command.as_str(), "next" | "final") {
+        project.catch_up();
+    }
     match command.as_str() {
         "next" => {
             let reviews = if now { project.take() } else { project.wait() }.map_err(say)?;

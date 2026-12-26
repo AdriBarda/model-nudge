@@ -9,8 +9,19 @@ import type { Floor, Look, Shot, Sky } from './desk';
 
 export const CHANNELS: Record<string, string> = { final: 'Shaded', color: 'Base colour', normal: 'Normal', rough: 'Roughness', metal: 'Metalness', ao: 'Occlusion', wire: 'Wireframe' };
 type Surface = THREE.MeshStandardMaterial;
-export interface Facts { triangles: number; size: THREE.Vector3; unit: boolean; textures: number; largest: number; materials: number; meshes: number; clips: number; missing: string[] }
+export interface Facts { triangles: number; size: THREE.Vector3; unit: boolean; textures: number; largest: number; materials: number; meshes: number; clips: string[]; missing: string[] }
 interface Loaded { id?: string; root: THREE.Object3D; box: THREE.Box3; clips: THREE.AnimationClip[]; facts: Facts }
+
+/** Where the camera stands for each side of a model, in degrees around it and above it. Left and right are as seen from the front. */
+export const SIDES: Record<string, [number, number]> = { front: [0, 8], back: [180, 8], left: [-90, 8], right: [90, 8], top: [0, 89] };
+/** Several sides in place of one view. `take` gets each as soon as it is drawn. */
+export interface Round { sides: [number, number][]; close: number; shift: THREE.Vector3; bare: boolean; take(picture: HTMLCanvasElement, i: number): void }
+
+/** What to call an animation. Programs put the name of the skeleton in front, as in `Armature|walk_slow`. */
+function titleOf({ name }: THREE.AnimationClip, i: number) {
+  const [first, second] = name.split('|'), words = (second || first).replace(/[_\s]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : `Animation ${i + 1}`;
+}
 
 async function parse(source: Source): Promise<Loaded> {
   const { root, clips, unit, missing } = await read(source);
@@ -32,7 +43,7 @@ async function parse(source: Source): Promise<Loaded> {
     }
   });
   if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
-  return { root, box, clips, facts: { triangles: Math.round(triangles), size: box.getSize(new THREE.Vector3()), unit, textures: images.size, largest: Math.max(0, ...images.values()), materials: materials.size, meshes, clips: clips.length, missing } };
+  return { root, box, clips, facts: { triangles: Math.round(triangles), size: box.getSize(new THREE.Vector3()), unit, textures: images.size, largest: Math.max(0, ...images.values()), materials: materials.size, meshes, clips: clips.map(titleOf), missing } };
 }
 
 function discard({ root }: Loaded) {
@@ -95,12 +106,16 @@ export class View {
   private now: Loaded | null = null;
   private stage: THREE.Box3 | null = null;   // what the floor is laid out for, when that is not the model itself
   private mixer: THREE.AnimationMixer | null = null;
+  private act = -1;       // which animation of the model is on. -1 is none
+  private wish = '';      // the one that was chosen last, for the next model that has it too
   private last = performance.now();
   private ticket = 0;
   private stale = true;   // something other than the camera changed since the last frame
   private seen = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };   // the camera of the last frame
   private moved = 0;
   private wheel = 0;      // zoom still to come, in pixels of scrolling
+  private around4: Round | null = null;   // drawn in place of the usual view
+  private apart = 1;      // how far the camera was from the middle when its sides were drawn
   light = 'studio';
   channel = 'final';
   turning = false;
@@ -119,7 +134,7 @@ export class View {
   private constructor(private canvas: HTMLCanvasElement, context: WebGL2RenderingContext, private paper: Paper, private keep: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, context });
     this.renderer.setClearColor(0, 0);
-    canvas.addEventListener('webglcontextrestored', () => { this.stale = true; });
+    canvas.addEventListener('webglcontextrestored', () => this.revive());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;   // moving the camera does not move the shadows
     this.renderer.toneMapping = THREE.NeutralToneMapping;   // made to keep the colours of a material as they are
@@ -145,6 +160,14 @@ export class View {
     this.controls.autoRotateSpeed = 1.4;
   }
 
+  /** The graphics card started again and forgot everything. Models and textures go there again by themselves, but not the light that was worked out there. */
+  private revive() {
+    this.around.dispose();
+    this.around = new Surroundings(this.renderer);
+    this.scenery?.forget();
+    this.setLight(this.light);
+  }
+
   /** The camera is moving, so long work can wait. */
   get busy() { return performance.now() - this.moved < 400; }
 
@@ -154,15 +177,24 @@ export class View {
   get person() { return this.figure.visible; }
   set person(on: boolean) { this.figure.visible = on; this.stale = true; }
 
-  resize(w: number, h: number, ratio = Math.min(devicePixelRatio, 2)) {
+  /** `aspect` is that of the usual view, when something else is drawn in this size. */
+  resize(w: number, h: number, ratio = Math.min(devicePixelRatio, 2), aspect = w / h) {
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.pixels = { w, h, ratio };
     this.scenery?.resize(w, h, ratio);
     this.stale = true;
   }
+
+  get size() { return { ...this.pixels, aspect: this.camera.aspect }; }
+
+  /** Draw again, because something outside changed. */
+  redraw() { this.stale = true; }
+
+  /** Show several sides at once, or the usual view again, which stays where it was. */
+  set round(to: Round | null) { this.around4 = to; this.stale = true; }
 
   /** Show a model. `key` changes with its contents. Answers null when another model was asked for meanwhile. */
   async show(key: string, source: Source, stay = false): Promise<Facts | null> {
@@ -175,18 +207,32 @@ export class View {
     }
     this.kept.delete(key);
     this.kept.set(key, it);
+    this.mixer?.stopAllAction();   // the model is kept, and stands as in its file the next time
     if (this.now) this.scene.remove(this.now.root);
     this.now = it;
     it.id = key.split('|')[0];
     for (const [k, old] of this.kept) { if (this.kept.size <= this.keep) break; if (old !== it) { this.kept.delete(k); discard(old); } }
     this.scene.add(it.root);
     this.mixer = it.clips.length ? new THREE.AnimationMixer(it.root) : null;
-    this.mixer?.clipAction(it.clips[0]).play();
+    this.perform(Math.max(0, it.clips.findIndex(c => c.name === this.wish)));
     this.playing = false;
     this.setLight(this.light);
     this.setChannel(this.channel);
     if (!stay) this.frame();
     return it.facts;
+  }
+
+  /** Which of its animations the model plays. */
+  get clip() { return this.act; }
+  set clip(n: number) { this.wish = this.now?.clips[n]?.name ?? ''; this.perform(n); }
+  private perform(n: number) {
+    const clip = this.now?.clips[n];
+    this.act = clip ? n : -1;
+    this.stale = true;
+    if (!this.mixer) return;
+    this.mixer.stopAllAction();   // back to the pose of the file, for all that the next one leaves alone
+    this.mixer.time = 0;
+    if (clip) this.mixer.clipAction(clip).play();
   }
 
   /** Read every model from its file again the next time it is shown. */
@@ -322,18 +368,61 @@ export class View {
     this.grid.material.uniforms.strength.value = 1;
   }
 
-  /** Back to the opening angle, with the whole model in frame. */
-  frame(yaw = 32, pitch = 14) {
-    if (!this.now) return;
-    const c = this.now.box.getCenter(new THREE.Vector3()), s = this.now.facts.size;
+  /** The way to a place around the model, and how far it is to where the whole model is in frame. */
+  private place(yaw: number, pitch: number) {
+    const s = this.now!.facts.size;
     const a = THREE.MathUtils.degToRad(yaw), e = THREE.MathUtils.degToRad(pitch), t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a)), wide = cos * s.x + sin * s.z, deep = sin * s.x + cos * s.z, tall = s.y * Math.cos(e) + deep * Math.sin(e);
     const d = Math.max(0.02, Math.max(tall / 2 / t, wide / 2 / t / this.camera.aspect) * 1.18 + deep * 0.4);
+    return { way: new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)), d };
+  }
+  /** Back to the opening angle, with the whole model in frame. */
+  frame(yaw = 32, pitch = 14) {
+    if (!this.now) return;
+    const c = this.now.box.getCenter(new THREE.Vector3()), { way, d } = this.place(yaw, pitch);
     this.halt();
-    this.camera.position.set(c.x + Math.sin(a) * Math.cos(e) * d, c.y + Math.sin(e) * d, c.z + Math.cos(a) * Math.cos(e) * d);
+    this.camera.position.copy(c).addScaledVector(way, d);
     this.controls.target.copy(c);
     this.reach();
     this.controls.update();
+  }
+
+  /** Draw every side, all from as far away so that they compare, and leave the usual view as it was. */
+  survey(dt = 0) {
+    if (!this.around4 || !this.now) return;
+    const { camera, pixels } = this, { sides, close, shift } = this.around4, was = camera.clone();
+    camera.aspect = pixels.w / pixels.h;
+    const places = sides.map(s => this.place(...s)), d = this.apart = Math.max(...places.map(p => p.d)) / close, c = this.now.box.getCenter(new THREE.Vector3()).add(shift);
+    camera.near = d / 500; camera.far = d * 40;
+    camera.updateProjectionMatrix();
+    const restore = this.around4.bare ? this.strip() : null;
+    places.forEach(({ way }, i) => {
+      camera.position.copy(c).addScaledVector(way, d);
+      camera.lookAt(c);
+      this.draw(i ? 0 : dt);
+      this.around4!.take(this.canvas, i);
+    });
+    restore?.();
+    camera.copy(was, false);
+  }
+  /** Leave nothing but the model, on nothing at all. Answers what brings the rest back. */
+  private strip() {
+    const { scene, own } = this, { background, fog } = scene;
+    const rest = [this.floor, this.grid, this.figure, this.ground?.root, ...own?.surroundings ?? []].filter(o => !!o?.visible) as THREE.Object3D[];
+    const show = (on: boolean) => {
+      for (const o of rest) o.visible = on;
+      scene.background = on ? background : null;
+      scene.fog = on ? fog : null;
+      if (own) own.alone = !on;
+    };
+    show(false);
+    return () => show(true);
+  }
+  /** What moves the middle of a side by these parts of its height, to the right and down. */
+  slide([yaw, pitch]: [number, number], x: number, y: number) {
+    const a = THREE.MathUtils.degToRad(yaw), e = THREE.MathUtils.degToRad(pitch), tall = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.apart;
+    const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), up = new THREE.Vector3(-Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e));
+    return right.multiplyScalar(-x * tall).addScaledVector(up, y * tall);
   }
   /** Drop what is left of the last push. */
   private halt() {
@@ -375,14 +464,14 @@ export class View {
 
   /** The current view as a picture of the given size. */
   picture(w: number, h: number, type = 'image/jpeg') {
-    const size = this.renderer.getSize(new THREE.Vector2()), ratio = this.renderer.getPixelRatio(), aid = this.figure.visible;
+    const size = this.size, aid = this.figure.visible;
     this.figure.visible = false;
     this.resize(w, h, 1);
     this.renderer.shadowMap.needsUpdate = true;
     this.draw(0);
     const url = this.canvas.toDataURL(type, 0.9);
     this.figure.visible = aid;
-    this.resize(size.x, size.y, ratio);   // and draw the usual picture again on the next frame
+    this.resize(size.w, size.h, size.ratio, size.aspect);   // and draw the usual picture again on the next frame
     return url;
   }
 
@@ -391,6 +480,16 @@ export class View {
     const t = performance.now(), dt = Math.min(0.05, (t - this.last) / 1000);
     this.last = t;
     if (this.playing) this.mixer?.update(dt);
+    const own = this.channel === 'final' && this.own, alive = !!own && own.moving && !calm.matches && t - this.drawn > 30, since = calm.matches ? 0 : Math.min(0.05, (t - this.drawn) / 1000);
+    if (this.around4) {
+      if (!this.stale && !this.playing && !alive) return false;
+      if (this.stale || this.playing) this.renderer.shadowMap.needsUpdate = true;
+      if (this.stale) this.moved = t;
+      this.stale = false;
+      this.survey(since);
+      this.drawn = t;
+      return true;
+    }
     this.zoom(dt);
     this.controls.autoRotate = this.turning;
     this.controls.dampingFactor = 1 - Math.exp(-dt / 0.06);   // the same glide on every screen
@@ -398,7 +497,6 @@ export class View {
     // Draw only when the picture changes, and leave the graphics card to other programs.
     // The controls keep quiet about small steps, so compare with the last frame here.
     const { position, quaternion } = this.camera, far = position.distanceTo(this.controls.target);
-    const own = this.channel === 'final' && this.own, alive = !!own && own.moving && !calm.matches && t - this.drawn > 30;
     const still = this.seen.position.distanceTo(position) < far * 1e-5 && this.seen.quaternion.angleTo(quaternion) < 1e-5;
     if (still && !this.stale && !this.playing && !alive) return false;
     if (!still) this.moved = t;
@@ -406,7 +504,7 @@ export class View {
     this.stale = false;
     this.seen.position.copy(position);
     this.seen.quaternion.copy(quaternion);
-    this.draw(calm.matches ? 0 : Math.min(0.05, (t - this.drawn) / 1000));
+    this.draw(since);
     this.drawn = t;
     return true;
   }
@@ -422,6 +520,10 @@ export class View {
     this.camera.quaternion.copy(lead.camera.quaternion);
     this.camera.near = lead.camera.near; this.camera.far = lead.camera.far;
     this.camera.updateProjectionMatrix();
+    // The same animation by its name. A version from before it existed stands still.
+    const own = this.now?.clips ?? [], theirs = lead.now?.clips ?? [], name = theirs[lead.act]?.name;
+    const act = own.length === 1 && theirs.length === 1 ? 0 : own.findIndex(c => c.name === name);
+    if (act !== this.act) this.perform(act);
     const time = lead.mixer?.time ?? 0;
     if (this.mixer && this.mixer.time !== time) { this.mixer.setTime(time); this.stale = true; }
     if (this.scenery && lead.scenery) this.scenery.time = lead.scenery.time;

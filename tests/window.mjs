@@ -9,6 +9,9 @@ if (process.platform !== 'win32') { console.log('This test needs WebView2, which
 export const root = resolve(import.meta.dirname, '..'), out = process.argv[2] && resolve(process.argv[2]);
 export const app = join(root, 'target/release/model-nudge-app.exe'), cli = join(root, 'target/release/model-nudge.exe');
 export const temp = await mkdtemp(join(tmpdir(), 'model-nudge-test-')), port = 9300 + Math.floor(Math.random() * 500);
+/** Where the app puts deleted files here, so that none ends up in the real recycle bin. */
+export const bin = join(temp, 'bin');
+await mkdir(bin);
 if (out) await mkdir(out, { recursive: true });
 
 let good = 0, bad = 0;
@@ -23,7 +26,7 @@ export async function open(...args) {
   // A window that others cover stops drawing, and then a test waits for ever. These options keep it going.
   const covered = '--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding';
   // Its own profile: the test neither sees nor touches the settings of the installed app.
-  const env = { ...process.env, MODEL_NUDGE_CONFIG: join(temp, 'config'), WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} ${covered}` };
+  const env = { ...process.env, MODEL_NUDGE_CONFIG: join(temp, 'config'), MODEL_NUDGE_BIN: bin, WEBVIEW2_USER_DATA_FOLDER: join(temp, 'web'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} ${covered}` };
   // An antivirus may try out a program that was just built before it lets it start. That copy can take the port away from the real one.
   for (let left = 3; ; left--) {
     program = spawn(app, args, { env, stdio: 'inherit' });
@@ -49,6 +52,12 @@ export const helpers = page => {
   return {
     text, facts,
     rows: () => page.$$eval('.row', all => all.map(r => r.dataset.id)),
+    /** What the bar for several models says and offers, or nothing when it is away. */
+    several: () => page.$eval('#several', e => e.hidden ? '' : [e.querySelector('p').textContent, ...[...e.querySelectorAll(':scope > div button')].filter(b => !b.hidden && b.textContent.trim()).map(b => b.disabled ? `(${b.textContent})` : b.textContent)].join(', ')),
+    /** Do something in the menu for what is around the model. */
+    scene: async act => { await page.click('#scenes'); await act(); await page.click('#scenes'); },
+    held: async (key, act) => { await page.keyboard.down(key); await act(); await page.keyboard.up(key); },
+    lit: () => page.$$eval('.row.now, .row.also', all => all.map(r => r.dataset.id.replace(/.*\//, '')).join()),
     shown: () => until(async () => (await facts()).length > 2),
     look: async name => { if (out) await page.screenshot({ path: join(out, `${name}.png`) }); },
     pixels: () => page.$eval('#canvas', c => { const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d'); x.drawImage(c, 0, 0, 64, 64); return [...x.getImageData(0, 0, 64, 64).data]; }),
@@ -59,6 +68,8 @@ export const helpers = page => {
       const [a, b] = ['#canvas', '#split canvas'].map(q => { const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d'); x.drawImage(document.querySelector(q), 0, 0, 64, 64); return x.getImageData(0, 0, 64, 64).data; });
       return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
     }),
+    /** The graphics card starts anew under the main view, as after a problem with its driver. */
+    revive: async () => { await page.evaluate(() => new Promise(done => { const c = document.querySelector('#canvas'), it = c.getContext('webgl2').getExtension('WEBGL_lose_context'); c.addEventListener('webglcontextlost', () => setTimeout(() => it.restoreContext(), 100), { once: true }); c.addEventListener('webglcontextrestored', done, { once: true }); it.loseContext(); })); await sleep(500); },
     compare: async () => { await page.click('#compare'); await until(() => page.$('#split:not([hidden]) canvas')); await sleep(300); },
   };
 };

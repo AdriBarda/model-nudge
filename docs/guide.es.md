@@ -11,7 +11,7 @@ Esta guía va desde instalar la app hasta trabajar con un agente. Lee las tres p
 3. [Conecta tu agente](#3-conecta-tu-agente)
 4. [Conoce la ventana](#4-conoce-la-ventana)
 5. [Escribe notas que un agente entienda](#5-escribe-notas-que-un-agente-entienda)
-6. [Bloquea los modelos terminados](#6-bloquea-los-modelos-terminados)
+6. [Bloquea o elimina modelos](#6-bloquea-o-elimina-modelos)
 7. [Mira los modelos como en tu juego](#7-mira-los-modelos-como-en-tu-juego)
 8. [Prepara la carpeta de tu proyecto](#8-prepara-la-carpeta-de-tu-proyecto)
 9. [Cuando algo va mal](#9-cuando-algo-va-mal)
@@ -84,6 +84,8 @@ A partir de ahí, se trabaja así:
    Cuando un modelo está terminado, un punto parpadea sobre él en la lista. Al abrir el modelo, el punto desaparece.
 3. El agente vuelve a esperar y tú envías la siguiente review.
 
+**También puedes pedir animaciones.** Escribe en la nota del modelo lo que quieres, por ejemplo "anímalo saludando", y envíala como cualquier otro cambio. El agente mete la animación en el archivo del propio modelo, así que la ves ahí mismo, con **Animate**.
+
 No hace falta que esperes al agente. Si envías una review mientras está ocupado, se queda en la carpeta hasta que pida la siguiente.
 
 **Tu agente mira su propio trabajo.** Puede pedirle a tu ventana fotos de un modelo, también de partes que tú no fotografiaste. La app las hace fuera de pantalla: mientras tanto puedes seguir girando, eligiendo y comparando modelos, y nada se mueve solo. Lo único que ves es una línea que dice **An agent is taking a picture**. La app tiene que estar abierta.
@@ -102,7 +104,7 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 
 ![La ventana, con números en sus seis partes](guide-window.png)
 
-1. **Lista.** Todos los modelos de la carpeta, agrupados por subcarpeta. Haz clic en un nombre para ver el modelo, o en su casilla para añadirlo a la review. Un candado indica que el modelo es definitivo, y un punto que parpadea, que tu agente lo ha terminado y aún no lo has mirado. El botón de encima de la lista te lleva al siguiente que tenga punto.
+1. **Lista.** Todos los modelos, en las mismas carpetas que en tu disco. Haz clic en un nombre para ver el modelo, o en su casilla para añadirlo a la review. Deja el cursor sobre un nombre para leer el nombre completo del archivo. Un candado indica que el modelo está bloqueado, y un punto que parpadea, que tu agente lo ha terminado y aún no lo has mirado. El botón de encima de la lista te lleva al siguiente que tenga punto.
 2. **Vista.** El modelo.
 3. **Herramientas.** Qué se ve alrededor del modelo y cómo.
 4. **Datos.** Triángulos, tamaño, texturas y demás, para comprobar que el modelo cumple tus límites.
@@ -121,17 +123,28 @@ Usa el comando con la ruta completa y la carpeta que salen en las instrucciones 
 
 ### Herramientas
 
-- **Light** cambia lo que ilumina el modelo: **Studio** (estudio), **Day** (día), **Dusk** (atardecer), **Dark** (oscuridad) o [la luz de tu juego](#7-mira-los-modelos-como-en-tu-juego).
+- **Scene** abre un menú con todo lo que rodea al modelo:
+  - **Light** cambia lo que lo ilumina: **Studio** (estudio), **Day** (día), **Dusk** (atardecer), **Dark** (oscuridad) o [la luz de tu juego](#7-mira-los-modelos-como-en-tu-juego).
+  - **Floor** muestra una cuadrícula o un suelo tuyo.
+  - **Scale figure** pone al lado una figura de 1,8 m de alto.
 - **Channel** muestra una sola textura, como **Normal** o **Roughness**, o la malla con **Wireframe**. **Shaded** es el modelo acabado.
-- **Floor** muestra una cuadrícula o un suelo tuyo.
 - **Turn** hace que la vista gire sin parar.
-- **Animate** reproduce la primera animación. Este botón solo sale si el modelo tiene alguna.
-- **Scale** pone al lado una figura de 1,8 m de alto.
+- **Animate** reproduce su animación y la para. Si tiene varias, como andar y saludar, elige una en el menú de al lado y se reproduce. Solo salen si el modelo tiene alguna.
 - **Compare** muestra a la izquierda la versión que enviaste y a la derecha la nueva, con una línea que puedes arrastrar. Los datos enseñan las dos cifras. Este botón solo sale si el modelo ha cambiado desde que lo enviaste, y [no con todos los formatos](reference.md#compare-before-and-after).
+- **Photo** muestra el modelo desde cuatro lados, para [hacerle una foto](#haz-una-foto-para-enseñarla).
 
 ### Favoritos
 
 Haz clic en el corazón de un modelo para tenerlo localizado, y en el corazón que hay junto al buscador para ver solo tus favoritos. Con <kbd>↓</kbd> y <kbd>H</kbd> repasas una lista larga sin usar el ratón. Son solo para ti: tu agente no se entera, y Git los ignora.
+
+### Haz una foto para enseñarla
+
+1. Pulsa **Photo**. La vista se divide en frontal, trasera, derecha e izquierda.
+2. Haz zoom con la rueda y arrastra para mover el modelo. Los cuatro lados se mueven a la vez. **Frame** vuelve a empezar.
+3. Elige con **Background** qué sale en la foto. Si está apagado, sale solo el modelo y el resto del PNG es transparente. Si está encendido, salen también el suelo, el fondo y el nombre de cada lado.
+4. Pulsa **Save photo**. Se guardan cinco imágenes, con la luz y el canal que ves: los cuatro lados juntos, y el frontal, el trasero, el derecho y el izquierdo cada uno por separado. **Close** o <kbd>Esc</kbd> devuelven la vista normal.
+
+Tus fotos están en **Photos**, debajo de la lista. Desde ahí puedes copiar una y pegarla en un chat o un correo, abrir su carpeta o borrarla. Haz clic en una foto para verla más grande. No tienen nada que ver con las reviews: tu agente no las recibe.
 
 ### Volver a la versión anterior
 
@@ -141,7 +154,7 @@ Si un cambio ha empeorado el modelo, pulsa **Go back to the version before**, de
 - La versión nueva se guarda. **Take the new version again** la recupera, así que puedes alternar entre las dos.
 - Se añade a la review una nota que pide a tu agente que deshaga su cambio. Añade lo que quieras en su lugar y pulsa **Send**. Sin ella, un agente que genera el modelo a partir de otros archivos volvería a meter el cambio la próxima vez.
 
-La app guarda una sola versión anterior. Al enviar otra vez el modelo o marcarlo como definitivo ya no puedes elegir, así que decide antes. Si quieres un historial más largo, guarda los modelos en Git.
+La app guarda una sola versión anterior. Al enviar otra vez el modelo o bloquearlo ya no puedes elegir, así que decide antes. Si quieres un historial más largo, guarda los modelos en Git.
 
 ## 5. Escribe notas que un agente entienda
 
@@ -161,13 +174,22 @@ Tres cosas que conviene saber:
 - **Send** envía todos los modelos marcados, cada uno con su nota. Para dejar uno para más tarde, desmárcalo. Su nota se conserva.
 - Las notas sin enviar siguen ahí cuando vuelves a abrir la app. Si las enviaste demasiado pronto, **Keep the notes** las recupera tras el envío, pero no retira la review.
 
-## 6. Bloquea los modelos terminados
+## 6. Bloquea o elimina modelos
 
-Cuando un modelo te convenza, pulsa **Mark as final**. Le sale un candado, queda fuera de las reviews, y las instrucciones le dicen a tu agente que no lo toque. Para volver a trabajar en él, pulsa **Allow changes again**.
-
-**Varios a la vez.** Mantén pulsada <kbd>Ctrl</kbd> y haz clic en los modelos de la lista para elegirlos uno a uno, o mantén <kbd>Shift</kbd> para elegir todos hasta el que pulses. <kbd>Ctrl</kbd> <kbd>A</kbd> elige la lista entera, o lo que haya encontrado tu búsqueda. El botón dice entonces cuántos va a marcar, por ejemplo **Mark 5 models as final**. Con <kbd>Esc</kbd> vuelves a quedarte con uno.
+Cuando un modelo te convenza, pulsa **Lock**. Le sale un candado, queda fuera de las reviews, y las instrucciones le dicen a tu agente que no lo toque. Para volver a trabajar en él, pulsa **Unlock**.
 
 Es un acuerdo con el agente, no un bloqueo del archivo. Guarda tus modelos en Git para poder volver atrás si algo cambia por error.
+
+**Delete** mueve el archivo de un modelo a la papelera, después de preguntarte. Desde ahí lo puedes recuperar. Un modelo bloqueado hay que desbloquearlo antes.
+
+### Varios a la vez
+
+En la lista hay dos formas de marcar modelos, para dos cosas distintas:
+
+- **Las casillas** dicen qué modelos entran en la próxima review.
+- **Seleccionar** sirve para todo lo demás. Mantén pulsada <kbd>Ctrl</kbd> y haz clic en los modelos uno a uno, o mantén <kbd>Shift</kbd> para coger todos hasta el que pulses. <kbd>Ctrl</kbd> <kbd>A</kbd> selecciona la lista entera, o lo que haya encontrado tu búsqueda.
+
+Con dos o más seleccionados, una barra debajo de la lista dice cuántos son. Tiene un corazón, **Lock**, **Unlock** y **Delete** para todos ellos. **Clear** o <kbd>Esc</kbd> terminan la selección.
 
 ## 7. Mira los modelos como en tu juego
 
@@ -175,7 +197,7 @@ Un modelo puede verse bien con una luz neutra y mal en tu juego. Hay dos formas 
 
 **Deja que lo haga tu agente.** Es la forma más fiel, y tu agente necesita acceso al código del juego.
 
-1. Abre **Light** y elige **Look like my game…**. Así se copian unas instrucciones.
+1. Abre **Scene** y elige **Look like my game…** en **Light**. Así se copian unas instrucciones.
 2. Pégalas en el chat con tu agente.
 3. Deja la carpeta abierta en la app. El agente comprueba cada resultado y lo corrige.
 
@@ -183,8 +205,8 @@ Copia el cielo, el sol, la niebla, el suelo, los materiales y los colores de tu 
 
 **Usa tus propios archivos.** Es más rápido y menos exacto.
 
-- Para el cielo, abre **Light** y elige **Choose a sky…**. Tiene que ser una imagen de 360°, el doble de ancha que de alta. Los `.hdr` y `.exr` dan la mejor luz.
-- Para el suelo, abre **Floor** y elige **Choose a file…**. Puede ser un `.glb` con un trozo de terreno o una imagen que se repite.
+- Para el cielo, abre **Scene** y elige **Choose a sky…** en **Light**. Tiene que ser una imagen de 360°, el doble de ancha que de alta. Los `.hdr` y `.exr` dan la mejor luz.
+- Para el suelo, abre **Scene** y elige **Choose a file…** en **Floor**. Puede ser un `.glb` con un trozo de terreno o una imagen que se repite.
 
 La referencia explica [cómo exportar un cielo](reference.md#sky) desde Godot, Unity, Unreal y Blender.
 
@@ -217,7 +239,7 @@ La app funciona con cualquier carpeta tal como está. Para adaptarla a tu proyec
 | `title` | El nombre que se ve en la ventana |
 | `models` | Dónde están los modelos, si no es en toda la carpeta |
 | `ignore` | Carpetas que se saltan. Tu lista sustituye a la habitual, `node_modules` y `target` |
-| `groups` | Grupos propios para la lista, sin mover archivos. `*` vale por cualquier cosa |
+| `groups` | Grupos propios para la lista, sin mover archivos. `*` vale por cualquier cosa. Si los usas, **Folders** y **Groups**, encima de la lista, cambian entre las carpetas de tu disco y tus grupos |
 | `choices` | Casillas junto a cada nota. El agente lee el texto `on` si la marcas y el texto `off` si no. Las tuyas sustituyen a **Reduce triangles** |
 
 En la referencia están [los demás ajustes](reference.md#settings).
@@ -256,7 +278,7 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.model-nudge`,
 
 **Un modelo no sale en la lista.** Comprueba que la app [abre ese tipo de archivo](#qué-archivos-abre) y que `ignore` o `models` no lo dejan fuera. Las carpetas que empiezan por punto se saltan siempre.
 
-**Un modelo sale sin texturas.** Busca **Missing files** en los datos. Las texturas tienen que estar dentro de la carpeta que abres.
+**Un modelo sale sin texturas.** Busca **Missing files** en los datos. Las texturas tienen que estar dentro de la carpeta que abres, así que abre la del proyecto entero si están en otra distinta de la de los modelos. Si hay dos texturas con el mismo nombre que encajan igual de bien, la app no usa ninguna.
 
 **Un modelo no se abre por culpa de KTX2.** Esas texturas todavía no son compatibles. Expórtalo con texturas PNG, JPEG o WebP.
 
@@ -268,10 +290,12 @@ Lo demás, como las reviews y las imágenes, la app lo guarda en `.model-nudge`,
 
 **¿Qué gasta tokens, entonces?** Leer cada review con sus imágenes, y el trabajo en los modelos.
 
-**¿Me llena el disco?** No. Para comparar versiones, la app guarda una copia de cada modelo que envías, con un máximo de 500 MB por carpeta. Las imágenes viejas las borra sola. Las que pide tu agente duran un día.
+**¿Tengo que ordenar los modelos en carpetas?** No. Puedes tenerlos en carpetas o todos juntos, y moverlos cuando quieras. Cada modelo se lleva su candado, su corazón y sus notas. Si sus texturas son archivos aparte, muévelas con él.
+
+**¿Me llena el disco?** No. Para comparar versiones, la app guarda una copia de cada modelo que envías, con un máximo de 500 MB por carpeta. Las imágenes viejas las borra sola. Las que pide tu agente duran un día. Las fotos que haces tú se quedan hasta que las borres.
 
 **¿Sale algo de mi ordenador?** La app y el comando no hacen peticiones de red. Tu agente es otra historia: lo que lee, imágenes incluidas, va a donde ese agente envíe sus datos.
 
 **¿Puede una review hacer que mi agente haga otra cosa?** Las instrucciones dicen que una review solo pide cambios en los modelos. Eso ayuda, pero lo que de verdad limita a un agente son los permisos que le das.
 
-**¿Es seguro abrir la carpeta de otra persona?** La ventana no puede usar la red ni iniciar programas, así que puedes mirar los modelos. Antes de conectar un agente, revisa dos sitios, porque su texto le llega: `choices` en `model-nudge.json` y cualquier review que ya esté en `.model-nudge/inbox`.
+**¿Es seguro abrir la carpeta de otra persona?** La ventana no puede usar la red ni iniciar programas, salvo para enseñarte una foto en su carpeta, así que puedes mirar los modelos. Antes de conectar un agente, revisa dos sitios, porque su texto le llega: `choices` en `model-nudge.json` y cualquier review que ya esté en `.model-nudge/inbox`.

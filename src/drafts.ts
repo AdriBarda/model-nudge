@@ -17,6 +17,10 @@ export class Drafts {
   items(ids: string[]): Item[] {
     return ids.filter(id => this.has(id)).map(id => { const { note, choices, view } = this.get(id); return { id, note, choices, view }; });
   }
+  /** Take what is written about a model along when its file has moved. `here` are the models there are now. */
+  follow(moved: Record<string, string>, here: Set<string>) {
+    for (const [old, id] of Object.entries(moved)) if (this.all[old] && !this.all[id] && here.has(id) && !here.has(old)) { this.all[id] = this.all[old]; delete this.all[old]; this.save(); }
+  }
   /** Forget what was sent and leave the other models alone. Returns the way back. */
   clear(ids: string[]) {
     const sent = Object.fromEntries(ids.map(id => [id, this.get(id)]));

@@ -121,6 +121,120 @@ fn favourites_are_a_list_of_their_own() {
     assert_eq!(p.favourites().unwrap().into_iter().collect::<Vec<_>>(), ["a.glb"], "one that is gone can leave");
 }
 
+/// Stands in for the recycle bin.
+fn throw(files: &[PathBuf]) -> std::result::Result<(), String> {
+    files.iter().try_for_each(|f| fs::remove_file(f).map_err(|e| e.to_string()))
+}
+
+#[test]
+fn models_can_be_deleted_together() {
+    let f = Folder::new();
+    f.put("a.glb", "").put("b.glb", "").put("sub/c.glb", "").put("d.glb", "");
+    let p = f.open();
+    let left = |p: &Project| p.models().unwrap().into_iter().map(|m| m.id).collect::<Vec<_>>();
+    p.set_final(["b.glb"], true).unwrap();
+    for bad in [&["a.glb", "b.glb"][..], &["a.glb", "nope.glb"], &["a.glb", "../a.glb"], &[]] {
+        assert!(p.delete(bad, |_| panic!("nothing may go")).is_err(), "{bad:?}");
+    }
+    assert_eq!(left(&p).len(), 4, "all or none");
+    p.delete(&["a.glb", "sub/c.glb"], throw).unwrap();
+    assert_eq!(left(&p), ["b.glb", "d.glb"]);
+    assert!(p.delete(&["d.glb"], |_| Err("The bin is full".into())).unwrap_err().to_string().contains("full"));
+    assert_eq!(left(&p), ["b.glb", "d.glb"]);
+}
+
+#[test]
+fn a_deleted_model_takes_only_its_own_data_along() {
+    let f = Folder::new();
+    f.put("lamp.gltf", r#"{"buffers":[{"uri":"lamp.bin"}]}"#).put("lamp.bin", "").put("lamp_color.png", "").put("lamp.glb", "");
+    f.put("tall lamp.gltf", "{}").put("tall lamp.bin", "").put("tall lamp_far.gltf", r#"{"buffers":[{"uri":"tall%20lamp.bin"}]}"#);
+    f.put("chair.obj", "").put("chair.mtl", "").put("chair.bin", "");
+    let p = f.open();
+    let goes = |ids: &[&str]| {
+        let mut names = Vec::new();
+        let _ = p.delete(ids, |files| {
+            names = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
+            Err("only asking".into())
+        });
+        names
+    };
+    assert_eq!(goes(&["lamp.gltf"]), ["lamp.bin", "lamp.gltf"]);
+    assert_eq!(goes(&["lamp.glb"]), ["lamp.glb"]);
+    assert_eq!(goes(&["chair.obj"]), ["chair.mtl", "chair.obj"]);
+    assert_eq!(goes(&["tall lamp.gltf"]), ["tall lamp.gltf"], "another model reads the data");
+    assert_eq!(goes(&["tall lamp.gltf", "tall lamp_far.gltf"]), ["tall lamp.bin", "tall lamp.gltf", "tall lamp_far.gltf"]);
+}
+
+#[test]
+fn a_deleted_model_leaves_the_reviews_that_wait() {
+    let f = Folder::new();
+    f.put("a.glb", "").put("b.glb", "");
+    let p = f.open();
+    p.send(vec![item("a.glb", "wider")], vec![]).unwrap();
+    p.send(vec![item("a.glb", "taller"), item("b.glb", "darker")], vec![]).unwrap();
+    p.delete(&["a.glb"], throw).unwrap();
+    assert_eq!(p.queued().unwrap(), 1, "a review without models goes too");
+    assert_eq!(p.work().unwrap().sent, ["b.glb"]);
+    let taken = p.take().unwrap();
+    assert_eq!(taken.iter().map(|r| r.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>()).collect::<Vec<_>>(), [["b.glb"]]);
+    assert_eq!(inside(&f, "inbox"), 0, "and nothing is left behind");
+}
+
+#[test]
+fn photos_are_named_after_the_model() {
+    const PNG: &[u8] = b"\x89PNG\r\n";
+    let f = Folder::new();
+    f.put("props/oak_crate.glb", "").put("lamp.v2.glb", "").put("secret.png", "");
+    let p = f.open();
+    assert!(p.photos().is_empty());
+    assert!(p.keep_photo("props/oak_crate.glb", JPEG, &[]).is_err() && p.keep_photo("gone.glb", PNG, &[]).is_err());
+    assert_eq!(p.keep_photo("props/oak_crate.glb", PNG, &[]).unwrap(), "oak_crate.png");
+    assert_eq!(p.keep_photo("props/oak_crate.glb", PNG, &[]).unwrap(), "oak_crate-2.png");
+    assert_eq!(p.keep_photo("lamp.v2.glb", PNG, &[]).unwrap(), "lamp.v2.png");
+    date(&f, ".model-nudge/photos/oak_crate.png", 2);
+    date(&f, ".model-nudge/photos/oak_crate-2.png", 1);
+    let all = p.photos();
+    assert_eq!(all.iter().map(|p| p.title.as_str()).collect::<Vec<_>>(), ["Lamp.v2", "Oak crate 2", "Oak crate"], "the newest first");
+    assert_eq!(all[2].path, ".model-nudge/photos/oak_crate.png");
+    assert!(p.part(&all[2].path).is_ok(), "the window can show it");
+    assert!(p.photo("oak_crate.png").unwrap().is_file());
+    for name in ["", "..", "../../secret.png", "..\\..\\secret.png", "gone.png", "../final.json", f.0.join("secret.png").to_str().unwrap()] {
+        assert!(p.photo(name).is_err(), "{name} was let through");
+    }
+    p.tidy(&[]);
+    assert_eq!(p.photos().len(), 3, "they stay when the model is gone");
+}
+
+#[test]
+fn a_photo_brings_one_of_each_side() {
+    const PNG: &[u8] = b"\x89PNG\r\n";
+    let f = Folder::new();
+    f.put("oak.glb", "").put("oak-front.glb", "");
+    let p = f.open();
+    let sides = |names: &[&str], data: &[u8]| names.iter().map(|s| (s.to_string(), data.to_vec())).collect::<Vec<_>>();
+    let four = sides(&["front", "back", "right", "left"], PNG);
+    let names = || { let mut n: Vec<_> = p.photos().into_iter().map(|p| p.name).collect(); n.sort(); n };
+    assert!(p.keep_photo("oak.glb", PNG, &sides(&["front", "../up"], PNG)).is_err());
+    assert!(p.keep_photo("oak.glb", PNG, &sides(&["front"], JPEG)).is_err());
+    assert!(names().is_empty(), "all of them or none");
+    assert_eq!(p.keep_photo("oak.glb", PNG, &four).unwrap(), "oak.png");
+    assert_eq!(names(), ["oak-back.png", "oak-front.png", "oak-left.png", "oak-right.png", "oak.png"]);
+    assert_eq!(p.photos().iter().find(|p| p.name == "oak-front.png").unwrap().title, "Oak front");
+    let when = SystemTime::now();
+    for name in names() {
+        fs::File::options().append(true).open(p.photo(&name).unwrap()).unwrap().set_modified(when).unwrap();
+    }
+    let album: Vec<_> = p.photos().into_iter().map(|p| p.name).collect();
+    assert_eq!(album, ["oak.png", "oak-front.png", "oak-back.png", "oak-right.png", "oak-left.png"], "also when they are equally old");
+    // One that is left over keeps its number, so nothing is written over and those of one photo belong together.
+    for name in ["oak.png", "oak-back.png", "oak-left.png", "oak-right.png"] {
+        std::fs::remove_file(p.photo(name).unwrap()).unwrap();
+    }
+    assert_eq!(p.keep_photo("oak.glb", PNG, &four).unwrap(), "oak-2.png");
+    assert_eq!(names(), ["oak-2-back.png", "oak-2-front.png", "oak-2-left.png", "oak-2-right.png", "oak-2.png", "oak-front.png"]);
+    assert_eq!(p.keep_photo("oak-front.glb", PNG, &[]).unwrap(), "oak-front-2.png");
+}
+
 #[test]
 fn reviews_are_checked() {
     let f = Folder::new();
@@ -184,6 +298,20 @@ fn two_agents_never_share_a_review() {
     all.sort();
     all.dedup();
     assert_eq!(all.len(), 40);
+}
+
+#[test]
+fn a_finished_model_goes_to_the_project_that_sent_it() {
+    let f = Folder::new();
+    f.put("art/props/a.glb", "").put("art/props/b.glb", "");
+    let (inner, outer) = (Project::open(&f.0.join("art/props")).unwrap(), f.open());
+    inner.send(vec![item("a.glb", "x")], vec![]).unwrap();
+    let of = |name: &str| Project::of(&f.0.join("art/props").join(name)).unwrap().1;
+    assert_eq!(of("a.glb"), "a.glb");
+    std::thread::sleep(Duration::from_millis(3));
+    outer.send(vec![item("art/props/a.glb", "y")], vec![]).unwrap();
+    assert_eq!(of("a.glb"), "art/props/a.glb", "the last one to send it");
+    assert_eq!(of("b.glb"), "b.glb", "the nearest when none has");
 }
 
 #[test]
@@ -573,6 +701,13 @@ fn the_guide_names_the_command_and_the_folder() {
 }
 
 #[test]
+fn an_agent_hears_where_animations_belong() {
+    let help = Folder::new().open().help("model-nudge");
+    assert!(help.contains("asks for an animation, put it into the file of the model itself"), "{help}");
+    assert!(!help.contains("  Give it"), "one space between sentences: {help}");
+}
+
+#[test]
 fn skies_come_from_anywhere_and_are_named_in_reviews() {
     let (f, game) = (Folder::new(), Folder::new());
     f.put("a.glb", "").put("art/day.jpg", "d");
@@ -679,6 +814,22 @@ fn parts_are_found_near_the_model_and_nowhere_else() {
 }
 
 #[test]
+fn textures_are_found_in_folders_like_those_of_the_models() {
+    let f = Folder::new();
+    for name in ["Models/Furniture/Chairs/chair.fbx", "Textures/Furniture/Chairs/color.png", "Textures/Rocks/color.png", "Textures/Rocks/stone.png", "Textures/Trees/bark.png", "Textures/Bushes/bark.png", "Textures/top.png", "Textures/Trees/top.png"] {
+        f.put(&format!("Assets/{name}"), "");
+    }
+    f.put("Assets/Sounds/Furniture/hum.png", "");
+    let p = f.open();
+    let found = |name: &str| p.part(&format!("Assets/Models/Furniture/Chairs/{name}")).ok().map(|p| p.strip_prefix(plain(f.0.canonicalize().unwrap())).unwrap().to_string_lossy().replace('\\', "/"));
+    assert_eq!(found("color.png").unwrap(), "Assets/Textures/Furniture/Chairs/color.png", "the one in the same folders");
+    assert_eq!(found("stone.png").unwrap(), "Assets/Textures/Rocks/stone.png", "the only one");
+    assert_eq!(found("top.png").unwrap(), "Assets/Textures/top.png", "the one right in the shelf");
+    assert_eq!(found("bark.png"), None, "either could be wrong");
+    assert_eq!(found("hum.png"), None, "not from any other folder");
+}
+
+#[test]
 fn a_look_is_read_with_its_shaders() {
     let f = Folder::new();
     f.put("a.glb", "").put("art/look/look.json", r#"{"sky":"sky.glsl","lights":[{"name":"Dusk"},{"name":"Noon"}]}"#).put("art/look/sky.glsl", "vec3 sky(vec3 d) { return d; }").put("art/look/hills.glb", "hills").put("art/look/notes.txt", "");
@@ -703,4 +854,145 @@ fn a_look_is_read_with_its_shaders() {
     f.put(SETTINGS, r#"{"look":"gone.json"}"#);
     assert!(f.open().look().unwrap_err().to_string().contains("is missing"));
     assert!(f.open().models().is_ok());
+}
+
+/// Moves a file as a file manager does, which leaves its date alone.
+fn shift(f: &Folder, from: &str, to: &str) {
+    let to = f.0.join(to);
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    fs::rename(f.0.join(from), to).unwrap();
+}
+
+fn catch(f: &Folder) -> (Project, BTreeMap<String, String>) {
+    let p = f.open();
+    let moved = p.follow(&p.models().unwrap()).unwrap();
+    (p, moved)
+}
+
+fn set(ids: &[&str]) -> BTreeSet<String> {
+    ids.iter().map(|i| i.to_string()).collect()
+}
+
+#[test]
+fn what_is_known_about_a_model_goes_where_its_file_goes() {
+    let f = Folder::new();
+    f.put("oak.glb", "oak").put("lamp.glb", "lamp").put("barrel.glb", "barrel").put("stool.glb", "stool");
+    let (p, _) = catch(&f);
+    p.set_final(["oak.glb"], true).unwrap();
+    p.set_favourite(["oak.glb", "lamp.glb"], true).unwrap();
+    p.send(vec![item("lamp.glb", "taller")], vec![None]).unwrap();
+    p.hand_over(["lamp.glb"]);
+    p.take().unwrap();
+    p.send(vec![item("barrel.glb", "rounder")], vec![None]).unwrap();
+    p.finish("lamp.glb").unwrap();
+    p.write_thumb(&p.model("stool.glb").unwrap(), b"\x89PNG").unwrap();
+    let taken = |p: &Project| before::files(&p.state("done")).next().unwrap().metadata().unwrap().modified().unwrap();
+    let when = taken(&p);
+
+    for name in ["oak", "lamp", "barrel", "stool"] {
+        shift(&f, &format!("{name}.glb"), &format!("props/wood/{name}.glb"));
+    }
+    let (p, moved) = catch(&f);
+    assert_eq!(moved["oak.glb"], "props/wood/oak.glb");
+    assert_eq!(moved.len(), 4);
+    assert_eq!(p.finals().unwrap(), set(&["props/wood/oak.glb"]));
+    assert_eq!(p.favourites().unwrap(), set(&["props/wood/lamp.glb", "props/wood/oak.glb"]));
+    assert_eq!(p.ready(), ["props/wood/lamp.glb"]);
+    assert!(p.read_thumb(&p.model("props/wood/stool.glb").unwrap()).is_some());
+    assert_eq!(taken(&p), when);
+    f.put("props/wood/lamp.glb", "a taller lamp");
+    p.tidy(&p.models().unwrap());
+    assert_eq!(p.read_before("props/wood/lamp.glb").unwrap(), b"lamp");
+    assert_eq!(p.take().unwrap()[0].items[0].id, "props/wood/barrel.glb");
+
+    // And out of the folders again, all in one pile.
+    for name in ["oak", "lamp", "barrel", "stool"] {
+        shift(&f, &format!("props/wood/{name}.glb"), &format!("{name}.glb"));
+    }
+    let (p, moved) = catch(&f);
+    assert_eq!(p.finals().unwrap(), set(&["oak.glb"]));
+    assert_eq!(p.favourites().unwrap(), set(&["lamp.glb", "oak.glb"]));
+    assert_eq!(moved["props/wood/oak.glb"], "oak.glb");
+    assert!(!moved.contains_key("oak.glb"));
+}
+
+#[test]
+fn models_that_moved_before_anybody_kept_count_are_found_by_name() {
+    let f = Folder::new();
+    f.put("a.glb", "a").put("b.glb", "b");
+    f.open().set_final(["a.glb"], true).unwrap();
+    f.open().set_favourite(["b.glb"], true).unwrap();
+    shift(&f, "a.glb", "one/a.glb");
+    shift(&f, "b.glb", "one/b.glb");
+    f.put("two/b.glb", "another b");
+    let (p, _) = catch(&f);
+    assert_eq!(p.finals().unwrap(), set(&["one/a.glb"]));
+    assert_eq!(p.favourites().unwrap(), set(&["b.glb"])); // it could be either
+}
+
+#[test]
+fn a_model_is_not_taken_for_another_one() {
+    let f = Folder::new();
+    f.put("cat/model.glb", "cat").put("dog/model.glb", "a dog").put("cow/model.glb", "the cow");
+    let (p, _) = catch(&f);
+    p.set_final(["cat/model.glb", "dog/model.glb"], true).unwrap();
+    // One that was there all the time does not become the one that is gone.
+    fs::remove_file(f.0.join("cat/model.glb")).unwrap();
+    let (p, moved) = catch(&f);
+    assert!(moved.is_empty());
+    assert_eq!(p.finals().unwrap(), set(&["cat/model.glb", "dog/model.glb"]));
+    // The folder around them tells files with the same name apart, even when they change at the same time.
+    f.put("pets/dog/model.glb", "a new dog").put("pets/cow/model.glb", "a new cow");
+    fs::remove_dir_all(f.0.join("dog")).unwrap();
+    fs::remove_dir_all(f.0.join("cow")).unwrap();
+    let (p, moved) = catch(&f);
+    assert_eq!(moved["cow/model.glb"], "pets/cow/model.glb");
+    assert_eq!(p.finals().unwrap(), set(&["cat/model.glb", "pets/dog/model.glb"]));
+}
+
+#[test]
+fn models_are_followed_when_they_are_copied_first_or_renamed() {
+    let f = Folder::new();
+    f.put("a.glb", "a").put("b.glb", "bb");
+    let (p, _) = catch(&f);
+    p.set_final(["a.glb", "b.glb"], true).unwrap();
+    fs::create_dir_all(f.0.join("new")).unwrap();
+    fs::copy(f.0.join("a.glb"), f.0.join("new/a.glb")).unwrap();
+    let when = f.0.join("a.glb").metadata().unwrap().modified().unwrap();
+    fs::File::options().append(true).open(f.0.join("new/a.glb")).unwrap().set_modified(when).unwrap(); // only Windows copies it too
+    let (p, moved) = catch(&f);
+    assert!(moved.is_empty());
+    assert_eq!(p.finals().unwrap(), set(&["a.glb", "b.glb"]));
+    fs::remove_file(f.0.join("a.glb")).unwrap();
+    shift(&f, "b.glb", "new/better_name.glb");
+    let (p, _) = catch(&f);
+    assert_eq!(p.finals().unwrap(), set(&["new/a.glb", "new/better_name.glb"]));
+}
+
+#[test]
+fn an_agent_finds_a_model_that_moved_while_it_worked() {
+    let f = Folder::new();
+    f.put("art/oak.glb", "oak").put(SETTINGS, r#"{"models":"art"}"#);
+    let (p, _) = catch(&f);
+    p.send(vec![item("oak.glb", "taller")], vec![None]).unwrap();
+    p.take().unwrap();
+    let old = f.0.join("art/oak.glb");
+    shift(&f, "art/oak.glb", "art/trees/oak.glb");
+    let (p, id) = Project::of(&old).unwrap(); // nobody has looked since
+    assert_eq!(id, "trees/oak.glb");
+    assert!(!p.finish(&id).unwrap());
+    assert!(Project::of(&f.0.join("art/elm.glb")).is_err());
+    // The agent saves it where it was.
+    f.put("art/oak.glb", "a taller oak");
+    let (p, _) = catch(&f);
+    assert_eq!(Project::of(&old).unwrap().1, "oak.glb");
+    assert_eq!(p.went("oak.glb").as_deref(), Some("trees/oak.glb"));
+    assert_eq!(p.went("trees/oak.glb"), None);
+}
+
+#[test]
+fn agents_hear_that_models_have_a_place() {
+    let p = Folder::new().open();
+    assert!(p.guide("model-nudge").contains("leave no second copy"));
+    assert!(p.help("model-nudge").contains("Save it at the path that the review gives"));
 }

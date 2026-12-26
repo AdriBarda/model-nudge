@@ -11,7 +11,7 @@ This guide goes from installing the app to working with an agent. Read the first
 3. [Connect your agent](#3-connect-your-agent)
 4. [Find your way around the window](#4-find-your-way-around-the-window)
 5. [Write notes an agent can follow](#5-write-notes-an-agent-can-follow)
-6. [Lock the models that are done](#6-lock-the-models-that-are-done)
+6. [Lock or delete models](#6-lock-or-delete-models)
 7. [See the models as in your game](#7-see-the-models-as-in-your-game)
 8. [Set up a folder for your project](#8-set-up-a-folder-for-your-project)
 9. [When something goes wrong](#9-when-something-goes-wrong)
@@ -84,6 +84,8 @@ From then on, this is the loop:
    When a model is finished, a dot blinks on it in the list. Open the model and the dot goes.
 3. The agent goes back to waiting, and you send the next review.
 
+**You can ask for animations too.** Write what you want in the note of the model, such as "make it wave", and send it like any other change. The agent puts the animation into the file of that same model, so you see it right there, with **Animate**.
+
 You do not have to wait for the agent. If you send a review while it is busy, the review stays in the folder until the agent asks for the next one.
 
 **Your agent looks at its own work.** It can ask your window for pictures of a model, also of parts you did not photograph. The app takes them off screen: you can go on turning, picking and comparing models meanwhile, and nothing moves by itself. All you see is a line that says **An agent is taking a picture**. The app has to be open.
@@ -102,7 +104,7 @@ Use the command with the full path and folder from the instructions you copied, 
 
 ![The window, with numbers on its six parts](guide-window.png)
 
-1. **List.** Every model in the folder, grouped by subfolder. Click a name to see the model, or its box to add it to the review. A padlock means that the model is final, and a blinking dot that your agent has finished it and you have not looked yet. The button above the list takes you to the next one with a dot.
+1. **List.** Every model in the folder, in the same folders as on your disk. Click a name to see the model, or its box to add it to the review. Rest the pointer on a name to read the whole name of the file. A padlock means that the model is locked, and a blinking dot that your agent has finished it and you have not looked yet. The button above the list takes you to the next one with a dot.
 2. **View.** The model itself.
 3. **Tools.** What you see around the model and how.
 4. **Facts.** Triangles, size, textures and so on, to check a model against your limits.
@@ -121,17 +123,28 @@ Use the command with the full path and folder from the instructions you copied, 
 
 ### Tools
 
-- **Light** changes what lights the model: **Studio**, **Day**, **Dusk**, **Dark** or [the light of your game](#7-see-the-models-as-in-your-game).
+- **Scene** opens a menu with everything around the model:
+  - **Light** changes what lights it: **Studio**, **Day**, **Dusk**, **Dark** or [the light of your game](#7-see-the-models-as-in-your-game).
+  - **Floor** shows a grid, or a ground of your own.
+  - **Scale figure** puts a figure 1.8 m tall next to it.
 - **Channel** shows one texture on its own, such as **Normal** or **Roughness**, or the **Wireframe**. **Shaded** is the finished model.
-- **Floor** shows a grid, or a ground of your own.
 - **Turn** keeps turning around the model.
-- **Animate** plays its first animation. You only see this button if the model has one.
-- **Scale** puts a figure 1.8 m tall next to the model.
+- **Animate** plays its animation, and stops it. If it has several, such as walking and waving, choose one in the menu next to it and it plays. You only see them if the model has any.
 - **Compare** shows the version you sent on the left and the new one on the right, with a line to drag between them. The facts show both numbers. You only see this button if the model has changed since you sent it, and [not with every format](reference.md#compare-before-and-after).
+- **Photo** shows the model from four sides, to [take a photo](#take-a-photo-to-show-someone).
 
 ### Favourites
 
 Click the heart next to a model to find it again later, and the heart next to the search to see only your favourites. With <kbd>↓</kbd> and <kbd>H</kbd> you get through a long list without the mouse. They are just for you: your agent does not hear of them, and Git ignores them.
+
+### Take a photo to show someone
+
+1. Press **Photo**. The view splits into front, back, right and left.
+2. Zoom with the wheel and drag to move the model. All four sides follow. **Frame** starts over.
+3. Choose with **Background** what the photo has. While it is off, there is only the model, and the rest of the PNG is see-through. While it is on, the photo also has the floor, what is behind the model and the name of each side.
+4. Press **Save photo**. You get five pictures, in the light and channel you see: the four sides together, and the front, back, right and left each by itself. **Close** or <kbd>Esc</kbd> brings the usual view back.
+
+Your photos are under **Photos**, below the list. There you can copy one and paste it into a chat or a mail, open its folder, or delete it. Click a photo to see it larger. They have nothing to do with reviews: your agent does not get them.
 
 ### Go back to the version before
 
@@ -141,7 +154,7 @@ If a change made the model worse, press **Go back to the version before**, below
 - The new version is kept. **Take the new version again** brings it back, so you can switch between both.
 - A note joins the review that asks your agent to undo its change. Add what you want instead, and press **Send**. Without it, an agent that builds the model from other files would bring the change back the next time.
 
-The app keeps one version back. Sending the model again or marking it as final ends the choice, so decide before you do either. For a longer history, keep the models in Git.
+The app keeps one version back. Sending the model again or locking it ends the choice, so decide before you do either. For a longer history, keep the models in Git.
 
 ## 5. Write notes an agent can follow
 
@@ -161,13 +174,22 @@ Three things to know:
 - **Send** takes every ticked model, each with its own note. To leave one for later, untick it. Its note stays.
 - Notes you have not sent are still there when you open the app again. If you sent them too soon, **Keep the notes** brings them back after sending. It does not take back the review.
 
-## 6. Lock the models that are done
+## 6. Lock or delete models
 
-When you are happy with a model, press **Mark as final**. It gets a padlock and stays out of reviews, and the instructions tell your agent not to touch it. To work on it again, press **Allow changes again**.
-
-**Several at once.** Hold <kbd>Ctrl</kbd> and click models in the list to choose them one by one, or hold <kbd>Shift</kbd> to choose all up to the one you click. <kbd>Ctrl</kbd> <kbd>A</kbd> takes the whole list, or what your search found. The button then says how many it will mark, such as **Mark 5 models as final**. <kbd>Esc</kbd> ends the choice.
+When you are happy with a model, press **Lock**. It gets a padlock and stays out of reviews, and the instructions tell your agent not to touch it. To work on it again, press **Unlock**.
 
 This is an agreement with the agent, not a lock on the file. Keep your models in Git, so that you can go back if something changes by mistake.
+
+**Delete** moves the file of a model to the recycle bin, after asking you. You can get it back from there. A locked model has to be unlocked first.
+
+### Several at once
+
+There are two ways to mark models in the list, for two different things:
+
+- **The boxes** say which models go into the next review.
+- **Selecting** is for everything else. Hold <kbd>Ctrl</kbd> and click models one by one, or hold <kbd>Shift</kbd> to take all up to the one you click. <kbd>Ctrl</kbd> <kbd>A</kbd> takes the whole list, or what your search found.
+
+With two or more selected, a bar below the list says how many there are. It has a heart, **Lock**, **Unlock** and **Delete** for all of them. **Clear** or <kbd>Esc</kbd> ends the selection.
 
 ## 7. See the models as in your game
 
@@ -175,7 +197,7 @@ A model can look right in a neutral light and wrong in your game. There are two 
 
 **Let your agent build it.** This is the most faithful way, and your agent needs access to the code of your game.
 
-1. Open **Light** and pick **Look like my game…**. This copies instructions.
+1. Open **Scene** and pick **Look like my game…** in **Light**. This copies instructions.
 2. Paste them into the chat with your agent.
 3. Leave the folder open in the app. The agent checks each result and corrects it.
 
@@ -183,8 +205,8 @@ It copies the sky, sun, fog, ground, materials and colours of your game into a f
 
 **Use your own files.** This is quicker and less exact.
 
-- For the sky, open **Light** and pick **Choose a sky…**. It has to be a 360° picture, twice as wide as it is tall. `.hdr` and `.exr` give the best light.
-- For the ground, open **Floor** and pick **Choose a file…**. It can be a `.glb` with a piece of terrain, or a picture that repeats.
+- For the sky, open **Scene** and pick **Choose a sky…** in **Light**. It has to be a 360° picture, twice as wide as it is tall. `.hdr` and `.exr` give the best light.
+- For the ground, open **Scene** and pick **Choose a file…** in **Floor**. It can be a `.glb` with a piece of terrain, or a picture that repeats.
 
 The reference explains [how to export a sky](reference.md#sky) from Godot, Unity, Unreal and Blender.
 
@@ -217,7 +239,7 @@ The app works with any folder as it is. To adapt it to your project, put a file 
 | `title` | The name shown in the window |
 | `models` | Where the models are, if not in the whole folder |
 | `ignore` | Folders to skip. Your list replaces the usual one, `node_modules` and `target` |
-| `groups` | Your own groups for the list, without moving files. `*` stands for anything |
+| `groups` | Your own groups for the list, without moving files. `*` stands for anything. With them, **Folders** and **Groups** above the list change between the folders on your disk and your groups |
 | `choices` | Boxes next to each note. The agent reads the `on` text if you tick the box, and the `off` text if not. Yours replace **Reduce triangles** |
 
 The reference has [the other settings](reference.md#settings).
@@ -256,7 +278,7 @@ The app keeps everything else, such as reviews and pictures, in `.model-nudge`, 
 
 **A model is not in the list.** Check that the app [opens that kind of file](#which-files-it-opens), and that `ignore` or `models` do not leave it out. Folders that start with a dot are always skipped.
 
-**A model has no textures.** Look for **Missing files** in the facts. The textures have to be inside the folder you open.
+**A model has no textures.** Look for **Missing files** in the facts. The textures have to be inside the folder you open, so open the folder of the whole project if they are in another one than the models. When two textures of the same name would do equally well, the app takes neither.
 
 **A model cannot be opened because of KTX2.** Those textures are not supported yet. Export it with PNG, JPEG or WebP textures.
 
@@ -268,10 +290,12 @@ The app keeps everything else, such as reviews and pictures, in `.model-nudge`, 
 
 **What does cost tokens?** Reading each review and its pictures, and the work on the models.
 
-**Does it fill my disk?** No. To compare versions, the app keeps one copy of each model you send, up to 500 MB for each folder. It clears out old pictures by itself. Those that your agent asks for last one day.
+**Do my models have to be in folders?** No. Sort them into folders or keep them all in one, and move them whenever you like. A model takes its lock, heart and notes along. If its textures are files of their own, move them with it.
+
+**Does it fill my disk?** No. To compare versions, the app keeps one copy of each model you send, up to 500 MB for each folder. It clears out old pictures by itself. Those that your agent asks for last one day. The photos you take stay until you delete them.
 
 **Does anything leave my computer?** The app and the command make no network requests. Your agent is another matter: what it reads, pictures included, goes wherever that agent sends its data.
 
 **Can a review make my agent do something else?** The instructions say that a review only asks for changes to models. That helps, but what really limits an agent is the permissions you give it.
 
-**Is it safe to open a folder from someone else?** The window can neither use the network nor start programs, so you can look at the models. Before you connect an agent, check two places, because their text reaches it: `choices` in `model-nudge.json`, and any review already in `.model-nudge/inbox`.
+**Is it safe to open a folder from someone else?** The window can neither use the network nor start programs, except to show you a photo in its folder, so you can look at the models. Before you connect an agent, check two places, because their text reaches it: `choices` in `model-nudge.json`, and any review already in `.model-nudge/inbox`.

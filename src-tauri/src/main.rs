@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use model_nudge_core::{is_part, is_state, Ask, Before, Choice, Floor, Item, Look, Model, Project, Shot, Sky, Work, FORMATS, PANORAMAS, PICTURES};
+use model_nudge_core::{is_part, is_state, Ask, Before, Choice, Floor, Item, Look, Model, Photo, Project, Shot, Sky, Work, FORMATS, PANORAMAS, PICTURES};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{event::ModifyKind, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use tauri::{http, ipc::Response, webview::PageLoadEvent, window::Color, AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -68,6 +68,11 @@ struct Folder {
     /// Where the models are, from the open folder.
     base: String,
     models: Vec<Model>,
+    /// Where models went that the user moved, by their old ids.
+    moved: BTreeMap<String, String>,
+    /// Whether the settings sort the models into groups of their own.
+    grouped: bool,
+    photos: Vec<Photo>,
     /// What the models were like when they were last sent, for those that have changed since.
     before: BTreeMap<String, Before>,
     floors: Vec<Floor>,
@@ -97,6 +102,7 @@ fn status_of(p: &Project) -> Answer<Status> {
 fn describe(p: &Project) -> Answer<Folder> {
     let look = p.look().map_err(say);
     let models = p.models().map_err(say)?;
+    let moved = p.follow(&models).unwrap_or_default(); // a folder that cannot be written to opens all the same
     Ok(Folder {
         root: p.root().into(),
         title: p.title(),
@@ -105,6 +111,9 @@ fn describe(p: &Project) -> Answer<Folder> {
         base: p.base(),
         before: p.befores(&models),
         models,
+        moved,
+        grouped: !p.settings.groups.is_empty(),
+        photos: p.photos(),
         floors: p.floors().map_err(say)?,
         skies: p.skies().map_err(say)?,
         status: status_of(p)?,
@@ -113,7 +122,14 @@ fn describe(p: &Project) -> Answer<Folder> {
     })
 }
 
-/// Tell the window when models, their parts or the settings change on disk, once things calm down.
+/// Whether a path that came, went or got another name may be a folder with models. Nothing tells about the files inside it.
+fn may_hold_models(project: &Project, path: &Path) -> bool {
+    let Ok(short) = path.strip_prefix(project.root()) else { return false };
+    let skipped = |name: &str| name.starts_with('.') || project.settings.ignore.iter().any(|i| i == name);
+    !short.iter().any(|n| skipped(&n.to_string_lossy())) && (path.is_dir() || !path.exists())
+}
+
+/// Tell the window when models, their parts, the folders they are in or the settings change on disk, once things calm down.
 /// The message says whether parts did, such as textures. Another one says at once that an agent wants pictures.
 fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
     let (send, changes) = std::sync::mpsc::channel::<bool>();
@@ -130,10 +146,13 @@ fn watch(app: &AppHandle, project: &Project) -> Option<RecommendedWatcher> {
                 let _ = window.emit("asked", ());
             }
         }
+        let moved = matches!(event.kind, EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)));
         for path in event.paths.iter().filter(|p| !is_state(p)) {
             let ending = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             if is_part(path) || matches!(ending.as_str(), "json" | "glsl") || FORMATS.contains(&ending.as_str()) {
                 let _ = send.send(is_part(path));
+            } else if moved && may_hold_models(&asked, path) {
+                let _ = send.send(ending.is_empty()); // with an ending it more likely was a file of another program
             }
         }
     })
@@ -221,11 +240,55 @@ fn read_before(desk: State<Desk>, id: String) -> Answer<Response> {
     desk.project()?.read_before(&id).map(Response::new).map_err(say)
 }
 
-/// The user prefers the version that was sent, or the new one after all. This is the only thing here that changes a model.
+/// The user prefers the version that was sent, or the new one after all. Apart from `delete_models`, nothing else here changes a model.
 #[tauri::command(async)]
 fn swap_before(desk: State<Desk>, id: String) -> Answer<Folder> {
     desk.project()?.swap_before(&id).map_err(say)?;
     reload(desk)
+}
+
+/// Move files to the recycle bin. Tests point MODEL_NUDGE_BIN at a folder to use in its place.
+fn recycle(files: &[PathBuf]) -> Answer<()> {
+    if let Some(bin) = std::env::var_os("MODEL_NUDGE_BIN").map(PathBuf::from) {
+        return files.iter().try_for_each(|f| std::fs::rename(f, bin.join(f.file_name().unwrap_or_default())).map_err(say));
+    }
+    let files = files.to_vec();
+    // On a thread of its own, because Windows ties its shell to the thread that calls it.
+    std::thread::spawn(move || trash::delete_all(files)).join().unwrap_or_else(|_| Err(trash::Error::Unknown { description: "The recycle bin did not answer".into() })).map_err(say)
+}
+
+/// The user has confirmed that these models can go.
+#[tauri::command(async)]
+fn delete_models(desk: State<Desk>, ids: Vec<String>) -> Answer<Folder> {
+    let ids: Vec<_> = ids.iter().map(String::as_str).collect();
+    desk.project()?.delete(&ids, recycle).map_err(say)?;
+    reload(desk)
+}
+
+#[tauri::command(async)]
+fn photos(desk: State<Desk>) -> Answer<Vec<Photo>> {
+    Ok(desk.project()?.photos())
+}
+
+#[tauri::command(async)]
+fn keep_photo(desk: State<Desk>, id: String, image: String, sides: Vec<(String, String)>) -> Answer<Vec<Photo>> {
+    let p = desk.project()?;
+    let sides = sides.into_iter().map(|(side, image)| Ok((side, picture(&image)?))).collect::<Answer<Vec<_>>>()?;
+    p.keep_photo(&id, &picture(&image)?, &sides).map_err(say)?;
+    Ok(p.photos())
+}
+
+#[tauri::command(async)]
+fn delete_photo(desk: State<Desk>, name: String) -> Answer<Vec<Photo>> {
+    let p = desk.project()?;
+    recycle(&[p.photo(&name).map_err(say)?])?;
+    Ok(p.photos())
+}
+
+/// Open the folder of a photo in the file manager, with the photo selected.
+#[tauri::command(async)]
+fn show_photo(desk: State<Desk>, name: String) -> Answer<()> {
+    tauri_plugin_opener::reveal_item_in_dir(desk.project()?.photo(&name).map_err(say)?).map_err(say)
 }
 
 #[tauri::command(async)]
@@ -436,7 +499,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Desk::default())
         .manage(Asks::default())
-        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_before, swap_before, read_thumb, write_thumb, set_final, set_favourite, see, take_asks, read_draft, answer_ask, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, read_look_model, look_guide, report_look])
+        .invoke_handler(tauri::generate_handler![choose_folder, first_folder, reload, status, read_model, read_before, swap_before, delete_models, photos, keep_photo, delete_photo, show_photo, read_thumb, write_thumb, set_final, set_favourite, see, take_asks, read_draft, answer_ask, send_review, review_text, agent_guide, set_theme, choose_floor, remove_floor, size_floor, read_floor, choose_sky, remove_sky, power_sky, read_sky, read_look_model, look_guide, report_look])
         .register_asynchronous_uri_scheme_protocol("beside", |context, request, answer| {
             let app = context.app_handle().clone();
             std::thread::spawn(move || answer.respond(beside(&app, request.uri().path())));

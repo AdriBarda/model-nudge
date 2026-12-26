@@ -1,14 +1,15 @@
-import { desk, sourceOf, type Ask, type Floors, type Folder, type Model, type Shot, type Skies, type Status } from './desk';
+import { desk, photoOf, sourceOf, type Ask, type Floors, type Folder, type Model, type Photo, type Shot, type Skies, type Status } from './desk';
 import { Drafts } from './drafts';
 import { LIGHTS } from './lights';
+import { Sheet } from './sheet';
 import { Split } from './split';
 import { theme, type Theme } from './theme';
 import { Thumbs } from './thumbs';
-import { CHANNELS, View, type Facts } from './view';
+import { CHANNELS, SIDES, View, type Facts } from './view';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (id: string) => $<HTMLButtonElement>(id);
-const note = $<HTMLTextAreaElement>('note'), search = $<HTMLInputElement>('search');
+const note = $<HTMLTextAreaElement>('note'), search = $<HTMLInputElement>('search'), act = $<HTMLSelectElement>('clip');
 const why = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, set: Partial<HTMLElementTagNameMap[K]> = {}, ...inside: (Node | string)[]) {
@@ -41,17 +42,63 @@ const thumbs = new Thumbs((id, url) => {
 
 let liked = false;   // whether the list only shows favourites
 
-function drawList() {
-  const list = $('list'), words = search.value.toLowerCase().split(/\s+/).filter(Boolean), at = list.scrollTop;
-  const shown = (folder?.models ?? []).filter(m => (!liked || isFavourite(m.id)) && words.every(w => `${m.id} ${m.title}`.toLowerCase().includes(w)));
-  list.replaceChildren();
-  const groups = new Map<string, Model[]>(), closed = words.length ? new Set<string>() : folded();   // a search looks inside closed groups
-  for (const m of shown) groups.set(m.group, [...groups.get(m.group) ?? [], m]);
-  for (const [name, models] of groups) {
-    const title = name || (list.childElementCount ? 'Other' : ''), open = !title || !closed.has(name);
-    if (title) list.append(make('h3', {}, make('button', { ariaExpanded: String(open), onclick: () => fold(name) }, make('span', {}, title), make('small', {}, String(models.length)))));
-    if (open) list.append(...models.map(drawRow));
+/** Letters without accents or capitals, and a space for whatever ties words together in the name of a file. */
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s_\-./\\]+/g, ' ').trim();
+
+/** A folder in the list, or a group of the settings. `keys` are what it can be remembered by as closed. */
+interface Shelf { name: string; keys: string[]; models: Model[]; inner: Shelf[] }
+const all = (s: Shelf): Model[] => [...s.models, ...s.inner.flatMap(all)];
+
+/** Whether the list has the folders of the disk. Otherwise it has the groups of the settings, and folders for the rest. */
+const byFolder = () => !folder?.grouped || localStorage.getItem(`sorted:${folder.root}`) === 'folders';
+
+function shelve(models: Model[]): Shelf {
+  const top: Shelf = { name: '', keys: [], models: [], inner: [] }, known = new Map([['', top]]);
+  const at = (key: string, name: string, home: Shelf) => {
+    if (!known.has(key)) { known.set(key, { name, keys: [key], models: [], inner: [] }); home.inner.push(known.get(key)!); }
+    return known.get(key)!;
+  };
+  for (const m of models) {
+    if (byFolder()) m.id.split('/').slice(0, -1).reduce((home, name, i, path) => at(path.slice(0, i + 1).join('/'), name, home), top).models.push(m);
+    else (m.group ? at(m.group, m.group, top) : top.inner.length ? at(' ', 'Other', top) : top).models.push(m);
   }
+  const join = (s: Shelf): Shelf => {   // a folder that only holds another one shares its line
+    const inner = s.inner.map(join), [only] = inner;
+    return s !== top && !s.models.length && inner.length === 1 ? { ...only, name: `${s.name} / ${only.name}`, keys: [...s.keys, ...only.keys] } : { ...s, inner };
+  };
+  return join(top);
+}
+
+/** Folders in the order of their names, each with its own models before the folders inside it. */
+const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
+function byPath(a: Model, b: Model) {
+  const x = a.id.split('/'), y = b.id.split('/');
+  for (let i = 0; ; i++) {
+    const last = i === x.length - 1;
+    if (last !== (i === y.length - 1)) return last ? -1 : 1;
+    const way = order(x[i], y[i]) || (x[i] < y[i] ? -1 : x[i] > y[i] ? 1 : 0);
+    if (way || last) return way;
+  }
+}
+let given: Model[] = [];   // the models in the order of the settings
+function arrange() { if (folder) folder.models = byFolder() ? [...given].sort(byPath) : given; }
+
+const heads = new Map<Element, Shelf>();   // the lines of the folders in the list
+
+function drawList() {
+  const list = $('list'), words = plain(search.value).split(' ').filter(Boolean), at = list.scrollTop;
+  const shown = (folder?.models ?? []).filter(m => { const text = plain(`${m.id} ${m.group}`); return (!liked || isFavourite(m.id)) && words.every(w => text.includes(w)); });
+  const closed = words.length ? new Set<string>() : folded();   // a search looks inside closed groups
+  hint(null);
+  heads.clear();
+  const deep = <E extends HTMLElement>(e: E, n: number) => { e.style.setProperty('--deep', String(Math.min(n, 5))); return e; };
+  const draw = (s: Shelf, n: number): HTMLElement[] => {
+    const open = !s.keys.some(k => closed.has(k)), head = make('button', { ariaExpanded: String(open), onclick: () => fold(s) }, make('span', {}, s.name), make('small', {}, String(all(s).length)));
+    heads.set(head, s);
+    return [deep(make('h3', {}, head), n), ...open ? inside(s, n) : []];
+  };
+  const inside = (s: Shelf, n: number) => [...s.models.map(m => deep(drawRow(m), n)), ...s.inner.flatMap(i => draw(i, s.name ? n + 1 : n))];
+  list.replaceChildren(...inside(shelve(shown), 0));
   if (!shown.length) list.append(make('p', {}, folder?.models.length ? liked && !words.length ? 'There are no favourites yet. Click the heart of a model to add it.' : 'Nothing matches.' : 'There are no models in this folder yet. They appear here as soon as they are saved.'));
   list.scrollTop = at;
   markRow();
@@ -84,14 +131,14 @@ function click(m: Model, e: MouseEvent) {
 function drawRow(m: Model) {
   const url = pictures.get(m.id), fixed = isFinal(m.id);
   const pic = url ? make('img', { className: 'pic', src: url, alt: '' }) : make('i', { className: 'pic' });
-  const row = make('div', { className: 'row' }, make('button', { title: m.id, onclick: e => click(m, e) }, pic, make('span', {}, m.title, make('em')), ...(mixed() ? [make('small', {}, m.format)] : [])), drawHeart(m));
+  const row = make('div', { className: 'row' }, make('button', { onclick: e => click(m, e) }, pic, make('span', {}, m.title, make('em')), ...(mixed() ? [make('small', {}, m.format)] : [])), drawHeart(m));
   row.dataset.id = m.id;
   if (!fixed) {
     const box = make('input', { type: 'checkbox', checked: drafts.has(m.id), ariaLabel: `Review ${m.title}` });
     box.onchange = () => pick(m, box.checked);
-    row.append(make('label', { title: 'Add to the review' }, box));
+    row.append(make('label', { title: 'In the next review' }, box));
   }
-  else row.append(make('i', { className: 'lock', role: 'img', title: 'Final', ariaLabel: 'Final' }));
+  else row.append(make('i', { className: 'lock', role: 'img', title: 'Locked', ariaLabel: 'Locked' }));
   return row;
 }
 
@@ -101,7 +148,7 @@ function drawHeart(m: Model) {
     await favour([m]);
     $('list').querySelector<HTMLElement>(`[data-id="${CSS.escape(m.id)}"] .like`)?.focus();   // the list was drawn again
   };
-  return make('button', { className: 'like', role: 'checkbox', ariaChecked: String(on), ariaLabel: `Favourite ${m.title}`, title: `${on ? 'Remove from' : 'Add to'} favourites. H does it for all chosen models`, onclick: like }, make('i', { className: on ? 'heart on' : 'heart' }));
+  return make('button', { className: 'like', role: 'checkbox', ariaChecked: String(on), ariaLabel: `Favourite ${m.title}`, title: `${on ? 'Remove from' : 'Add to'} favourites. H does it for all selected models`, onclick: like }, make('i', { className: on ? 'heart on' : 'heart' }));
 }
 
 /** Make these models favourites or, when all of them are, stop it. */
@@ -114,26 +161,64 @@ async function favour(models: Model[]) {
 /** The list only names the formats when there are several. */
 const mixed = () => new Set(folder?.models.map(m => m.format)).size > 1;
 
-/** The groups that are closed, remembered for each folder. */
+/** The folders or groups that are closed, remembered for each project. */
+const closedKey = () => `${byFolder() ? 'folded' : 'closed'}:${folder?.root}`;
 function folded() {
-  try { return new Set<string>(JSON.parse(localStorage.getItem(`closed:${folder?.root}`) ?? '[]')); } catch { return new Set<string>(); }
+  try { return new Set<string>(JSON.parse(localStorage.getItem(closedKey()) ?? '[]')); } catch { return new Set<string>(); }
 }
 
-function fold(name: string) {
-  const closed = folded();
-  if (!closed.delete(name)) closed.add(name);
-  localStorage.setItem(`closed:${folder?.root}`, JSON.stringify([...closed]));
+function fold(s: Shelf) {
+  const closed = folded(), key = s.keys.at(-1)!;
+  if (s.keys.some(k => closed.has(k))) for (const k of s.keys) closed.delete(k); else closed.add(key);
+  localStorage.setItem(closedKey(), JSON.stringify([...closed]));
   if (search.value) search.value = '';
   drawList();
-  [...$('list').querySelectorAll<HTMLElement>('h3 button')].find(b => b.firstChild?.textContent === (name || 'Other'))?.focus();   // the list was drawn again
+  for (const [head, it] of heads) if (it.keys.includes(key)) (head as HTMLElement).focus();   // the list was drawn again
 }
+
+for (const box of document.querySelectorAll<HTMLInputElement>('#sorted input')) box.onchange = () => {
+  localStorage.setItem(`sorted:${folder?.root}`, box.value);
+  arrange();
+  drawList();
+  markRow(true);
+};
+
+// ---- file names
+
+let hinted: Element | null = null, hinting = 0;
+
+/** Show the whole name of what the pointer or the keyboard is on, next to the list. */
+function hint(at: Element | null) {
+  if (at === hinted) return;
+  const tip = $('tip'), quick = !tip.hidden;   // from one to the next without a wait
+  clearTimeout(hinting);
+  tip.hidden = true;
+  hinted = at;
+  if (!at) return;
+  const id = at.closest<HTMLElement>('.row')?.dataset.id ?? '', path = heads.get(at)?.keys.at(-1) ?? id, cut = path.lastIndexOf('/') + 1;
+  hinting = setTimeout(() => {
+    if (!at.isConnected) return;
+    tip.replaceChildren(make('b', {}, path.slice(cut)), ...cut ? [make('small', {}, path.slice(0, cut - 1))] : []);
+    tip.hidden = false;
+    const { right, top, height } = at.closest('.row, h3')!.getBoundingClientRect(), high = tip.offsetHeight;
+    tip.style.left = `${right + 8}px`;
+    tip.style.top = `${Math.max(8, Math.min(innerHeight - high - 8, top + (height - high) / 2))}px`;
+  }, quick ? 0 : 350);
+}
+const named = (e: Event) => { const at = (e.target as Element).closest('.row > button:first-child, h3 button'); return at && (byFolder() || at.closest('.row')) ? at : null; };
+$('list').addEventListener('pointerover', e => hint(named(e)));
+$('list').addEventListener('pointerleave', () => hint(null));
+$('list').addEventListener('scroll', () => hint(null));
+$('list').addEventListener('pointerdown', () => hint(null));
+$('list').addEventListener('focusin', e => { if ((e.target as Element).matches(':focus-visible')) hint(named(e)); });
+$('list').addEventListener('focusout', () => hint(null));
 
 function markRow(follow = false) {
   for (const row of $('list').querySelectorAll<HTMLElement>('.row')) {
     const now = row.dataset.id === current?.id;
     row.classList.toggle('now', now);
     row.classList.toggle('also', others.has(row.dataset.id!));
-    if (now || others.has(row.dataset.id!)) row.firstElementChild?.setAttribute('aria-description', 'Selected'); else row.firstElementChild?.removeAttribute('aria-description');
+    row.firstElementChild?.setAttribute('aria-description', `${now || others.has(row.dataset.id!) ? 'Selected. ' : ''}${row.dataset.id}`);
     if (now) row.firstElementChild?.setAttribute('aria-current', 'true'); else row.firstElementChild?.removeAttribute('aria-current');
     if (now && follow) row.scrollIntoView({ block: 'nearest' });
   }
@@ -163,8 +248,7 @@ const isReady = (m: Model) => !!folder?.ready.includes(m.id) && !isFinal(m.id);
 /** Show how far every model is, in its row and on closed groups, and above the list how far the agent is and what is ready. */
 function markReady() {
   if (!folder) return;
-  const stages = new Map(folder.models.map(m => [m.id, stageOf(m)])), groups = new Map<string, Set<Stage>>();
-  for (const m of folder.models) { const g = m.group || 'Other'; groups.set(g, (groups.get(g) ?? new Set()).add(stages.get(m.id)![0])); }
+  const stages = new Map(folder.models.map(m => [m.id, stageOf(m)]));
   const mark = (at: Element, stage: Stage, name = '') => {
     const old = at.querySelector('.mark');
     if (old?.classList.contains(stage)) return;   // one that stays keeps its beat
@@ -178,8 +262,8 @@ function markReady() {
     line.className = stage;
   }
   const names: [Stage, string][] = [['ping', 'Has models ready to review'], ['on', 'Has the model that is being worked on'], ['wait', 'Has models that wait for an agent']];
-  for (const head of $('list').querySelectorAll('h3 button')) {
-    const found = head.ariaExpanded === 'false' ? names.find(([s]) => groups.get(head.firstChild!.textContent!)?.has(s)) : undefined;
+  for (const [head, shelf] of heads) {
+    const found = head.ariaExpanded === 'false' ? names.find(([s]) => all(shelf).some(m => stages.get(m.id)?.[0] === s)) : undefined;
     mark(head, ...(found ?? ['', ''] as [Stage, string]));
   }
   const ready = folder.models.filter(isReady).length, { queue, on, total, done, quiet } = folder.work;
@@ -202,7 +286,7 @@ function see(m: Model | null) {
 }
 
 /** The user picks a model. */
-function visit(m: Model) { others.clear(); see(m); void show(m); }
+function visit(m: Model) { openAlbum(false); others.clear(); see(m); void show(m); }
 
 button('work').onclick = () => {
   const { on, queue } = folder!.work, m = folder!.models.find(m => m.id === (on ?? queue[0]));
@@ -231,7 +315,7 @@ function rowsOf(f: Facts | null, bytes: number) {
     ['Size', measure(f.size, f.unit)],
     ['Textures', f.textures ? `${f.textures}, up to ${f.largest} px` : 'None'],
     ['Materials', String(f.materials)], ['Meshes', String(f.meshes)],
-    ...(f.clips ? [['Animations', String(f.clips)] as [string, string]] : []),
+    ...(f.clips.length ? [['Animations', String(f.clips.length)] as [string, string]] : []),
     ...(f.missing.length ? [['Missing files', f.missing.join(', ')] as [string, string]] : []),
   ] : [];
   return new Map([...rows, ['File size', size(bytes)]]);
@@ -260,8 +344,12 @@ async function show(m: Model, stay = false) {
     drawCompare();
     drawFacts(m, facts);
     $('trouble').hidden = true;
-    button('play').hidden = !facts.clips;
+    if (!stay) sheet.fit();
+    button('play').hidden = !facts.clips.length;
     press('play', false);
+    act.hidden = facts.clips.length < 2;
+    act.replaceChildren(...facts.clips.map((name, i) => make('option', { value: String(i) }, name)));
+    act.value = String(view.clip);
     const saved = drafts.get(m.id).view;
     if (saved && !stay) await recall(saved, () => current === m);
   } catch (e) {
@@ -277,6 +365,7 @@ function clearScreen() {
   $('file').textContent = '';
   $('facts').replaceChildren();
   view.clear();
+  frameFour(false);
   drawPanel();
 }
 
@@ -287,7 +376,7 @@ const beforeOf = (m: Model | null) => (m && folder?.before[m.id]) ?? null;
 
 /** Offer to compare a model that has changed since it was sent, and stop when there is nothing to compare any more. */
 function drawCompare() {
-  const can = !!current && current.id === onScreen?.id && !!beforeOf(current);
+  const can = !!current && current.id === onScreen?.id && !!beforeOf(current) && !sheet.on;
   button('compare').hidden = !can;
   if (!can) uncompare();
   const was = beforeOf(current);
@@ -357,6 +446,93 @@ function settle(ids: string[]) {
 button('compare').onclick = () => { if (split.view) uncompare(); else void compare(); };
 $('line').addEventListener('wheel', e => $('canvas').dispatchEvent(new WheelEvent('wheel', e)));   // zoom with the pointer on the line too
 
+// ---- photos
+
+const sheet = new Sheet($('sheet'), view);
+sheet.bare = !localStorage.getItem('photo:background');
+
+/** Split the stage into four sides of the model, or go back to the usual view. */
+function frameFour(on: boolean) {
+  if (on === sheet.on) return;
+  if (on) sheet.open(); else sheet.end();
+  nameFour();
+  button('shoot').hidden = button('backdrop').hidden = !on;
+  button('turn').hidden = on;
+  drawCompare();
+  fitStage();
+}
+function nameFour() {
+  button('photo').textContent = sheet.on ? 'Close' : 'Photo';
+  button('photo').title = sheet.on ? 'Back to the usual view (Esc)' : 'Front, back, right and left at once, to take a photo';
+  press('backdrop', !sheet.bare);
+  $('under').hidden = sheet.on && sheet.bare;   // nothing of it would show
+}
+nameFour();
+button('backdrop').onclick = () => {
+  sheet.bare = !sheet.bare;
+  localStorage.setItem('photo:background', sheet.bare ? '' : '1');
+  nameFour();
+};
+button('photo').onclick = () => frameFour(!sheet.on && !!onScreen);
+button('shoot').onclick = async () => {
+  if (!onScreen || !$('trouble').hidden) return;
+  const { id } = onScreen;
+  button('shoot').disabled = true;
+  try {
+    const { image, sides } = sheet.photo(), photos = await desk.keepPhoto(id, image, sides);
+    if (folder) folder.photos = photos;
+    drawAlbum();
+    $('sheet').classList.remove('flash');
+    void $('sheet').offsetWidth;   // so that the flash starts again
+    $('sheet').classList.add('flash');
+    say('Saved: the four sides together, and each one by itself. ', make('button', { onclick: () => openAlbum(true) }, 'See the photos'));
+  } catch (e) { say(`The photo was not saved. ${why(e)}`); }
+  button('shoot').disabled = false;
+};
+
+/** What the system calls the place where deleted files go. */
+const BIN = navigator.userAgent.includes('Windows') ? 'Recycle Bin' : 'Trash';
+const album = $('photos'), tell = (words: string) => { $('told').textContent = words; };
+
+function openAlbum(on: boolean) {
+  if (on === !album.hidden) return;
+  album.hidden = !on;
+  press('album', on);
+  tell('');
+  if (!on) return;
+  drawAlbum();
+  button('leave').focus();
+  desk.photos().then(photos => { if (folder) folder.photos = photos; drawAlbum(); }, () => {});   // some may have been deleted elsewhere
+}
+
+function drawAlbum() {
+  const photos = folder?.photos ?? [];
+  button('album').lastElementChild!.textContent = photos.length ? String(photos.length) : '';
+  if (album.hidden) return;
+  const large = album.querySelector<HTMLElement>('.large')?.dataset.name;
+  album.lastElementChild!.replaceChildren(...photos.length ? photos.map(p => drawPhoto(p, p.name === large)) : [make('p', {}, 'There are no photos yet. Press Photo below a model to take one.')]);
+}
+
+function drawPhoto(p: Photo, large: boolean) {
+  const look = make('button', { className: 'plain', title: 'Larger or smaller', ariaExpanded: String(large) }, make('img', { src: photoOf(p), alt: p.title, loading: 'lazy' }));
+  const when = new Date(p.taken).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const act = (name: string, title: string, does: () => Promise<string>, trouble: string) => make('button', { title, onclick: async () => { try { tell(await does()); } catch (e) { tell(`${trouble} ${why(e)}`); } } }, name);
+  const card = make('figure', { className: large ? 'large' : '' }, look,
+    make('figcaption', {}, make('b', { title: p.name }, p.title), make('small', {}, when)),
+    make('div', {},
+      act('Copy', 'Copy the photo, to paste it somewhere else', async () => { await copyPhoto(p); return `${p.title} is on the clipboard.`; }, 'Not copied.'),
+      act('Open folder', 'Show the file in its folder', async () => { await desk.showPhoto(p.name); return ''; }, 'The folder did not open.'),
+      act('Delete', `Move the photo to the ${BIN}`, async () => { folder!.photos = await desk.removePhoto(p.name); drawAlbum(); return `${p.name} is in the ${BIN}.`; }, 'Not deleted.')));
+  card.dataset.name = p.name;
+  look.onclick = () => { look.ariaExpanded = String(card.classList.toggle('large')); card.scrollIntoView({ block: 'nearest' }); };
+  return card;
+}
+
+const copyPhoto = (p: Photo) => navigator.clipboard.write([new ClipboardItem({ 'image/png': fetch(photoOf(p)).then(r => { if (!r.ok) throw new Error(`${p.name} is gone.`); return r.blob(); }) })]);
+
+button('album').onclick = () => openAlbum(!!album.hidden);
+button('leave').onclick = () => openAlbum(false);
+
 // ---- review
 
 function pick(m: Model, on: boolean) {
@@ -368,11 +544,14 @@ function pick(m: Model, on: boolean) {
 }
 
 function drawPanel() {
-  const fixed = !!current && isFinal(current.id), draft = drafts.get(current?.id ?? ''), all = chosen(), done = all.every(m => isFinal(m.id));
+  const fixed = !!current && isFinal(current.id), draft = drafts.get(current?.id ?? '');
   $('write').hidden = !current || fixed;
-  button('final').hidden = !current;
   $('locked').hidden = !fixed;
-  button('final').textContent = all.length > 1 ? done ? `Allow changes to ${all.length} models again` : `Mark ${all.length} models as final` : done ? 'Allow changes again' : 'Mark as final';
+  $('fate').hidden = !current || chosen().length > 1;   // the bar below the list has these for several
+  button('final').textContent = fixed ? 'Unlock' : 'Lock';
+  button('delete').disabled = fixed;
+  button('delete').title = fixed ? 'Unlock it first' : `Move the file to the ${BIN} (Del)`;
+  drawSeveral();
   if (note.value !== draft.note) note.value = draft.note;
   $('choices').replaceChildren(...(folder?.choices ?? []).map(c => {
     const box = make('input', { type: 'checkbox', checked: draft.choices[c.id] ?? false });
@@ -388,6 +567,60 @@ function drawPanel() {
   drawCompare();
   drawSend();
 }
+
+/** What can be done with the models that are selected together. */
+function drawSeveral() {
+  const models = chosen(), fixed = models.filter(m => isFinal(m.id)).length;
+  $('several').hidden = models.length < 2;
+  $('count').textContent = `${models.length} models selected`;
+  button('lock').hidden = fixed === models.length;
+  button('unlock').hidden = !fixed;
+  button('drop').disabled = !!fixed;
+  button('drop').title = fixed ? 'Unlock them first' : `Move the files to the ${BIN} (Del)`;
+  button('like').firstElementChild!.className = models.every(m => isFavourite(m.id)) ? 'heart on' : 'heart';
+}
+
+/** Locked models are final: they stay out of reviews, and agents leave them alone. */
+async function lock(models: Model[], on: boolean) {
+  const ids = models.map(m => m.id).filter(id => isFinal(id) !== on);
+  if (!ids.length) return;
+  try { drawStatus(await desk.final(ids, on)); if (on) settle(ids); } catch (e) { say(why(e)); }
+}
+
+/** Ask before models go. */
+function certain(models: Model[]) {
+  const box = $<HTMLDialogElement>('sure'), [title, list, what] = box.children, few = models.slice(0, models.length > 9 ? 8 : 9);
+  title.textContent = models.length > 1 ? `Delete ${models.length} models?` : `Delete ${models[0].title}?`;
+  list.replaceChildren(...few.map(m => make('li', {}, m.id)), ...few.length < models.length ? [make('li', {}, `and ${models.length - few.length} more`)] : []);
+  what.textContent = `${models.length > 1 ? 'The files go' : 'The file goes'} to the ${BIN}, and you can get ${models.length > 1 ? 'them' : 'it'} back from there.${models.some(m => m.loose) ? ' Textures in files of their own stay.' : ''}`;
+  box.returnValue = '';
+  box.showModal();
+  button('sink').focus();
+  return new Promise<boolean>(done => { box.onclose = () => done(box.returnValue === 'yes'); });
+}
+button('sink').onclick = () => $<HTMLDialogElement>('sure').close('yes');
+button('stay').onclick = () => $<HTMLDialogElement>('sure').close();
+
+async function remove(models: Model[]) {
+  if (!models.length) return;
+  if (models.some(m => isFinal(m.id))) { say(models.length > 1 ? 'Some of them are locked. Unlock them first.' : 'It is locked. Unlock it first.'); return; }
+  if (!await certain(models)) return;
+  const ids = models.map(m => m.id);
+  try {
+    enter(await desk.remove(ids));
+    drafts.clear(ids);   // a new model with this name starts without notes
+    drawSend();
+    say(`${models.length > 1 ? `${models.length} models are` : `${models[0].title} is`} in the ${BIN}.`);
+  } catch (e) { await ask(desk.reload); say(`Not everything was deleted. ${why(e)}`); }
+}
+
+button('final').onclick = () => { if (current) void lock([current], !isFinal(current.id)); };
+button('delete').onclick = () => void remove(chosen());
+button('lock').onclick = () => void lock(chosen(), true);
+button('unlock').onclick = () => void lock(chosen(), false);
+button('drop').onclick = () => void remove(chosen());
+button('like').onclick = () => void favour(chosen());
+button('none').onclick = () => { if (current) choose([current]); };
 
 function drawSend() {
   const n = ready().length;
@@ -445,8 +678,6 @@ function lightOf(name: string) {
   if (!found) throw new Error(`There is no light "${name}". There are ${all.map(l => l.title).join('; ')}`);
   return found.id;
 }
-
-const SIDES: Record<string, [number, number]> = { front: [0, 8], back: [180, 8], left: [-90, 8], right: [90, 8], top: [0, 89] };
 
 /** Take one picture in a view of its own. Nothing here touches what the user sees. */
 async function snap(lens: View, a: Ask) {
@@ -512,17 +743,27 @@ function say(...what: (Node | string)[]) { $('said').replaceChildren(...what); }
 
 function enter(f: Folder) {
   const other = f.root !== folder?.root, fresh = other || f.look?.modified !== folder?.look?.modified || f.look_trouble !== folder?.look_trouble;
+  // When the model on screen is gone, the one after it in the list takes its place.
+  const rows = folder && !other ? listed() : [], at = rows.findIndex(m => m.id === current?.id), after = [...rows.slice(at + 1), ...rows.slice(0, Math.max(0, at)).reverse()].map(m => m.id);
   folder = f;
+  given = f.models;
+  arrange();
   document.body.classList.remove('empty');
+  $('sorted').hidden = !f.grouped;
+  $<HTMLInputElement>('sorted').querySelector<HTMLInputElement>(`[value=${byFolder() ? 'folders' : 'groups'}]`)!.checked = true;
   $('project').textContent = f.title;
   $('project').title = f.root;
-  if (other) { drafts = new Drafts(f.root); pictures.clear(); others.clear(); current = onScreen = null; search.value = ''; press('liked', liked = false); say(''); }
+  if (other) { drafts = new Drafts(f.root); pictures.clear(); others.clear(); current = onScreen = null; search.value = ''; press('liked', liked = false); say(''); openAlbum(false); }
+  const here = new Set(f.models.map(m => m.id)), went = (id = '') => here.has(id) ? id : f.moved[id] ?? id;
+  drafts.follow(f.moved, here);
+  for (const id of [...others]) { others.delete(id); others.add(went(id)); }
   drawList();
+  drawAlbum();
   drawStatus(f);
   if (other) void lay(floor()?.id ?? null);
   if (fresh) void dress(); else { drawFloor(); drawTools(); }
-  const now = f.models.find(m => m.id === current?.id);
-  if (!now) { const next = chosen()[0] ?? f.models[0]; if (next) { others.delete(next.id); void show(next); } else clearScreen(); }
+  const now = f.models.find(m => m.id === went(current?.id));
+  if (!now) { const next = chosen()[0] ?? f.models.find(m => m.id === after.find(id => f.models.some(x => x.id === id))) ?? f.models[0]; if (next) { others.delete(next.id); void show(next); } else clearScreen(); }
   else if (key(now) !== key(current!)) void show(now, true);
   else { current = now; drawPanel(); }
   void thumbs.start(f.models, f.base);
@@ -688,8 +929,17 @@ $('channel').append(...Object.entries(CHANNELS).map(([value, name]) => make('opt
 $('channel').onchange = () => view.setChannel($<HTMLSelectElement>('channel').value);
 button('turn').onclick = () => press('turn', view.turning = !view.turning);
 button('play').onclick = () => press('play', view.playing = !view.playing);
-button('person').onclick = () => press('person', view.person = !view.person);
-button('frame').onclick = () => view.frame();
+act.onchange = () => { view.clip = Number(act.value); press('play', view.playing = true); };
+$('person').onchange = () => { view.person = $<HTMLInputElement>('person').checked; };
+button('frame').onclick = () => { if (sheet.on) sheet.fit(); else view.frame(); };
+
+// What surrounds the model has a menu of its own, above the bar.
+const scene = $('scene');
+scene.addEventListener('beforetoggle', () => {
+  const { left, top } = $('tools').getBoundingClientRect();
+  Object.assign(scene.style, { left: `${left}px`, bottom: `${innerHeight - top + 8}px` });
+});
+addEventListener('resize', () => scene.hidePopover());
 
 // ---- notes
 
@@ -701,11 +951,6 @@ note.oninput = () => {
 button('keep').onclick = () => { if (current) { drafts.set(current.id, { view: view.shot() }); pick(current, true); } };
 button('back').onclick = () => { const v = current && drafts.get(current.id).view; if (v) void recall(v); };
 button('pick').onclick = () => { if (current) pick(current, !drafts.has(current.id)); };
-button('final').onclick = async () => {
-  const ids = chosen().map(m => m.id), on = !ids.every(isFinal);
-  if (!ids.length) return;
-  try { drawStatus(await desk.final(ids, on)); if (on) settle(ids); } catch (e) { say(why(e)); }
-};
 button('go').onclick = () => void send();
 button('copy').onclick = async () => {
   const items = ready();
@@ -724,12 +969,16 @@ search.oninput = drawList;
 button('liked').onclick = () => { press('liked', liked = !liked); drawList(); };
 
 addEventListener('keydown', e => {
-  if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select, fieldset') || e.altKey) return;
+  if ((e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, select, fieldset') || e.altKey || $<HTMLDialogElement>('sure').open) return;
+  if (!album.hidden) { if (e.key === 'Escape') openAlbum(false); return; }   // the other keys scroll there
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); choose(listed()); }
   if (e.ctrlKey || e.metaKey) return;
-  if (e.key === 'f') view.frame();
+  if (e.key === 'f') button('frame').click();
   if (e.key === 'h' && !e.repeat) void favour(chosen());
-  if (e.key === 'Escape' && current) choose([current]);
+  if (e.key === 'Delete' && !e.repeat) void remove(chosen());
+  if (e.key === 'Escape' && scene.matches(':popover-open')) return;   // it closes that
+  if (e.key === 'Escape' && sheet.on) frameFour(false);
+  else if (e.key === 'Escape' && current) choose([current]);
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault();
   // From a model that the list does not show, such as one that is no favourite any more, go to those that would be around it.
@@ -740,8 +989,15 @@ addEventListener('keydown', e => {
 });
 
 // Resizing wipes the canvas, so draw again before the window shows it.
-new ResizeObserver(([{ contentRect: r }]) => { if (r.width && r.height) { view.resize(r.width, r.height); split.follow(view.render()); } }).observe($('canvas').parentElement!);
-(function loop() { split.follow(view.render()); tellLook(); requestAnimationFrame(loop); })();
+function fitStage() {
+  const { width: w, height: h } = $('stage').getBoundingClientRect();
+  if (!w || !h) return;
+  if (sheet.on) sheet.resize(w, h, $('tools').offsetHeight + 24); else view.resize(w, h);
+  split.follow(view.render());
+}
+new ResizeObserver(fitStage).observe($('stage'));
+new ResizeObserver(() => { if (sheet.on) fitStage(); }).observe($('tools'));   // the four sides end above it
+(function loop() { sheet.glide(); split.follow(view.render()); tellLook(); requestAnimationFrame(loop); })();
 
 void desk.onChange(async parts => {
   if (!folder) return;

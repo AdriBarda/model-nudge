@@ -45,7 +45,7 @@ export class Scenery {
   private file: File;
   private names: string[];
   private at: Part & { name: string };
-  private shared: Uniforms = { time: { value: 3 }, sunDirection: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() } };
+  private shared: Uniforms = { time: { value: 3 }, sunDirection: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() }, lookAlone: { value: 0 } };
   private declared: string;
   private root = new THREE.Group();
   private model = new THREE.Group();       // lamps and sprites of the model, by its nodes
@@ -116,6 +116,10 @@ export class Scenery {
 
   has(id: string) { return this.look.lights.some(l => l.id === id); }
   set shown(on: boolean) { this.root.visible = on; if (!on) this.scene.fog = null; else if (this.at.fog) this.scene.fog = new THREE.FogExp2(this.at.fog.color, this.at.fog.density); }
+  /** What stands around the model without being part of it. Its light is not among it. */
+  get surroundings() { return this.root.children.filter(o => o !== this.model && !(o instanceof THREE.Light)); }
+  /** Whether the picture stays empty where nothing is drawn. */
+  set alone(on: boolean) { this.shared.lookAlone.value = on ? 1 : 0; }
   /** The clock of everything that moves. */
   get time() { return this.shared.time.value as number; }
   set time(t: number) { this.shared.time.value = t; }
@@ -198,11 +202,12 @@ export class Scenery {
     this.finish = new ShaderPass(new THREE.ShaderMaterial({
       uniforms: { ...this.shared, tDiffuse: { value: null }, lookExposure: { value: this.at.exposure ?? 1 } }, toneMapped: false,
       vertexShader: 'varying vec2 lookUv; void main() { lookUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `varying vec2 lookUv; uniform sampler2D tDiffuse; uniform float lookExposure;\n${this.at.picture ? this.code(this.at.picture) : FILM}
+      fragmentShader: `varying vec2 lookUv; uniform sampler2D tDiffuse; uniform float lookExposure, lookAlone;\n${this.at.picture ? this.code(this.at.picture) : FILM}
         void main() {
-          vec3 c = clamp(picture(texture2D(tDiffuse, lookUv).rgb * lookExposure, lookUv), 0., 1.);
+          vec4 drawn = texture2D(tDiffuse, lookUv); float there = mix(1., clamp(drawn.a, 0., 1.), lookAlone);   // colours at an edge are already mixed with nothing
+          vec3 c = clamp(picture(drawn.rgb / max(there, .001) * lookExposure, lookUv), 0., 1.);
           c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
-          gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1.);
+          gl_FragColor = vec4((c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.) * there, there);
         }`,
     }));
     this.composer.addPass(this.finish);
@@ -222,16 +227,17 @@ export class Scenery {
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 lookPlace; varying vec2 lookUv;\n${moves ? own + code : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${moves ? 'transformed = move(transformed, (modelMatrix * vec4(transformed, 1.)).xyz);\n' : ''}`)
         .replace('#include <project_vertex>', '#include <project_vertex>\nlookPlace = (modelMatrix * vec4(transformed, 1.)).xyz; lookUv = uv;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 lookPlace; varying vec2 lookUv;\n${moves ? own.replace(/attribute (\w+) (\w+);/g, 'const $1 $2 = $1(0.);') : ''}${code}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 lookPlace; varying vec2 lookUv; uniform float lookAlone;\n${moves ? own.replace(/attribute (\w+) (\w+);/g, 'const $1 $2 = $1(0.);') : ''}${code}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           { Surface s = Surface(diffuseColor.rgb, diffuseColor.a, inverseTransformDirection(normal, viewMatrix), roughnessFactor, metalnessFactor, totalEmissiveRadiance, lookPlace, normalize(lookPlace - cameraPosition), lookUv, 1.);
             #ifdef USE_AOMAP
               s.occlusion = texture2D(aoMap, vAoMapUv).r;
             #endif
             surface(s);
-            diffuseColor = vec4(s.color, s.alpha); normal = normalize((viewMatrix * vec4(s.normal, 0.)).xyz); roughnessFactor = s.roughness; metalnessFactor = s.metalness; totalEmissiveRadiance = s.glow; }`);
+            diffuseColor = vec4(s.color, s.alpha); normal = normalize((viewMatrix * vec4(s.normal, 0.)).xyz); roughnessFactor = s.roughness; metalnessFactor = s.metalness; totalEmissiveRadiance = s.glow; }`)
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${p.cutout === undefined ? '' : 'gl_FragColor.rgb *= mix(1., gl_FragColor.a, lookAlone);\n'}`);   // or a cut edge would be too bright on nothing
     };
-    m.customProgramCacheKey = () => `look ${this.look.modified} ${p.shader} ${own}`;
+    m.customProgramCacheKey = () => `look ${this.look.modified} ${p.shader} ${p.cutout !== undefined} ${own}`;
     return m;
   }
 
@@ -333,6 +339,9 @@ export class Scenery {
     for (const l of this.lamps) l.light.intensity = l.power * (1 + l.flicker * (Math.sin(t * 9 + l.seed) * 0.5 + Math.sin(t * 23 + l.seed * 2) * 0.3 + Math.sin(t * 4.1 + l.seed) * 0.4));
     this.composer.render(dt);
   }
+
+  /** Paint the sky and its light again the next time, because the graphics card lost them. */
+  forget() { this.seen = ''; }
 
   /** Leave the scene to the other lights. */
   leave() {
